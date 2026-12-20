@@ -1,0 +1,65 @@
+<!--
+  Breakaway Systems - Light (chalk) theme. Same keys as Breakaway.Dark.xaml; select it via App.ThemeUri.
+-->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/FloatKey;component/Theme/Breakaway.Shared.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+
+    <!-- Colour tokens (light values) -->
+    <Color x:Key="FK.Color.Surface">#F6F7F5</Color>        <!-- surface -->
+    <Color x:Key="FK.Color.SurfaceRaised">#FFFFFF</Color>  <!-- surface-raised -->
+    <Color x:Key="FK.Color.HoverTint">#E4E7E4</Color>      <!-- hover-tint -->
+    <Color x:Key="FK.Color.BorderInput">#7D8487</Color>    <!-- border-input -->
+    <Color x:Key="FK.Color.Ink">#1F2428</Color>            <!-- ink -->
+    <Color x:Key="FK.Color.Cta">#1F2428</Color>            <!-- cta (graphite on light) -->
+    <Color x:Key="FK.Color.OnCta">#F6F7F5</Color>          <!-- on-cta -->
+    <Color x:Key="FK.Color.GlyphBody">#1F2428</Color>       <!-- glyph body -->
+    <Color x:Key="FK.Color.GlyphAccent">#4D6B00</Color>       <!-- glyph accent (volt-deep on light) -->
+    <Color x:Key="FK.Color.Graphite">#1F2428</Color>       <!-- brand-graphite (icon tile) -->
+    <Color x:Key="FK.Color.Chalk">#F6F7F5</Color>          <!-- brand-chalk -->
+    <Color x:Key="FK.Color.Volt">#B8E62E</Color>           <!-- brand-volt -->
+
+    <SolidColorBrush x:Key="FK.Brush.ButtonSurface" Color="{StaticResource FK.Color.Surface}"/>
+    <SolidColorBrush x:Key="FK.Brush.ButtonSurfacePressed" Color="{StaticResource FK.Color.HoverTint}"/>
+    <SolidColorBrush x:Key="FK.Brush.ButtonBorder" Color="{StaticResource FK.Color.BorderInput}"/>
+    <SolidColorBrush x:Key="FK.Brush.Glyph" Color="{StaticResource FK.Color.GlyphBody}"/>
+    <SolidColorBrush x:Key="FK.Brush.GlyphAccent" Color="{StaticResource FK.Color.GlyphAccent}"/>
+
+    <SolidColorBrush x:Key="FK.Brush.SlotSurface" Color="{StaticResource FK.Color.SurfaceRaised}"/>
+    <SolidColorBrush x:Key="FK.Brush.SlotBorder" Color="{StaticResource FK.Color.BorderInput}"/>
+    <SolidColorBrush x:Key="FK.Brush.SlotText" Color="{StaticResource FK.Color.Ink}"/>
+    <SolidColorBrush x:Key="FK.Brush.SlotHighlight" Color="{StaticResource FK.Color.Cta}"/>
+    <SolidColorBrush x:Key="FK.Brush.SlotHighlightBorder" Color="{StaticResource FK.Color.Cta}"/>
+    <SolidColorBrush x:Key="FK.Brush.SlotHighlightText" Color="{StaticResource FK.Color.OnCta}"/>
+
+    <SolidColorBrush x:Key="FK.Brush.IconTile" Color="{StaticResource FK.Color.Graphite}"/>
+    <SolidColorBrush x:Key="FK.Brush.IconGlyph" Color="{StaticResource FK.Color.Chalk}"/>
+    <SolidColorBrush x:Key="FK.Brush.IconGlyphAccent" Color="{StaticResource FK.Color.Volt}"/>
+
+    <DropShadowEffect x:Key="FK.Effect.ButtonShadow" Color="#1F2428" Opacity="0.08" BlurRadius="2" ShadowDepth="1" Direction="270"/>
+    <DropShadowEffect x:Key="FK.Effect.SlotShadow" Color="#1F2428" Opacity="0.10" BlurRadius="12" ShadowDepth="4" Direction="270"/>
+
+    <!-- UI roles for the settings window and toast (light values) -->
+    <sys:Boolean x:Key="FK.Theme.IsDark">False</sys:Boolean>
+    <SolidColorBrush x:Key="FK.Brush.Surface" Color="#F6F7F5"/>
+    <SolidColorBrush x:Key="FK.Brush.SurfaceRaised" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="FK.Brush.SurfaceAlt" Color="#EDEFEC"/>
+    <SolidColorBrush x:Key="FK.Brush.Border" Color="#DCDFDC"/>
+    <SolidColorBrush x:Key="FK.Brush.BorderInput" Color="#7D8487"/>
+    <SolidColorBrush x:Key="FK.Brush.BorderStrong" Color="#1F2428"/>
+    <SolidColorBrush x:Key="FK.Brush.Ink" Color="#1F2428"/>
+    <SolidColorBrush x:Key="FK.Brush.Ink2" Color="#4B5258"/>
+    <SolidColorBrush x:Key="FK.Brush.Ink3" Color="#60676D"/>
+    <SolidColorBrush x:Key="FK.Brush.Cta" Color="#1F2428"/>
+    <SolidColorBrush x:Key="FK.Brush.CtaHover" Color="#111417"/>
+    <SolidColorBrush x:Key="FK.Brush.OnCta" Color="#F6F7F5"/>
+    <SolidColorBrush x:Key="FK.Brush.HoverTint" Color="#E4E7E4"/>
+    <SolidColorBrush x:Key="FK.Brush.Focus" Color="#5F8A00"/>
+    <SolidColorBrush x:Key="FK.Brush.AccentText" Color="#4D6B00"/>
+    <SolidColorBrush x:Key="FK.Brush.Danger" Color="#B42318"/>
+    <SolidColorBrush x:Key="FK.Brush.DangerTint" Color="#FDECEA"/>
+    <DropShadowEffect x:Key="FK.Effect.FloatShadow" Color="#1F2428" Opacity="0.16" BlurRadius="40" ShadowDepth="16" Direction="270"/>
+</ResourceDictionary>

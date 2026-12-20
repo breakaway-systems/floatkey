@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- WinForms is referenced only for the tray NotifyIcon. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <!-- Implicit usings would pull in both WPF and WinForms namespaces and cause type ambiguities. -->
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>FloatKey</RootNamespace>
+    <AssemblyName>FloatKey</AssemblyName>
+    <StartupObject>FloatKey.Program</StartupObject>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- App icon: the keyboard glyph on a graphite tile (FK.Geometry.Glyph* in Theme/Breakaway.Shared.xaml). -->
+    <ApplicationIcon>Assets\FloatKey.ico</ApplicationIcon>
+    <!-- WFAC010 targets WinForms apps; this is a WPF app that only borrows NotifyIcon, so DPI awareness belongs in the manifest. -->
+    <NoWarn>$(NoWarn);WFAC010</NoWarn>
+
+    <Version>1.0.0</Version>
+    <Product>FloatKey</Product>
+    <Description>Floating touch button that replaces hotkeys on Windows tablets.</Description>
+    <Authors>Breakaway Systems LLC</Authors>
+    <Company>Breakaway Systems LLC</Company>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Copyright>Copyright © 2026 Breakaway Systems LLC</Copyright>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Use the WM_POINTER based touch stack instead of the legacy WISP stack. -->
+    <RuntimeHostConfigurationOption Include="Switch.System.Windows.Input.Stylus.EnablePointerSupport" Value="true" />
+  </ItemGroup>
+
+</Project>
