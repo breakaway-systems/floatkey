@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -25,7 +25,7 @@
     <Authors>Breakaway Systems LLC</Authors>
     <Company>Breakaway Systems LLC</Company>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <Copyright>Copyright Â© 2026 Breakaway Systems LLC</Copyright>
+    <Copyright>Copyright © 2026 Breakaway Systems LLC</Copyright>
   </PropertyGroup>
 
   <ItemGroup>
