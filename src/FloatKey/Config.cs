@@ -228,9 +228,9 @@ public sealed class TouchKeyboardRestore
 public sealed class AppConfig
 {
     /// <summary>
-    /// Most menu buttons the half circle holds. With 64 px slots plus the arrow button and the settings
-    /// gear at the two ends (10 positions), the arc radius is about 213 DIP and the menu about 530 DIP
-    /// across, which still fits a landscape tablet's work area.
+    /// Most menu buttons the menu ring holds. With Arrows, Numbers and Keyboard at one end and Settings at
+    /// the other (12 segments of 72 DIP along the ring), the ring radius is about 275 DIP and the menu about
+    /// 615 DIP across, which still fits a landscape tablet's work area.
     /// </summary>
     public const int MaxSlots = 8;
 

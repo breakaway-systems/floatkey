@@ -106,8 +106,10 @@ internal sealed class ButtonWindow : Window, IGestureHost
         _repeatTimer.Tick += OnRepeatTimer;
 
         _radial.SlotTapped += OnSlotTapped;
-        _radial.GearTapped += OnGearTapped;
+        _radial.SettingsTapped += OnGearTapped;
         _radial.ArrowsTapped += OnArrowsTapped;
+        _radial.NumbersTapped += OnNumbersTapped;
+        _radial.KeyboardTapped += OnKeyboardTapped;
         _backdrop.PointerDown += () => _machine.CloseMenu();
         _pad.CloseRequested += () => _pad.Dismiss();
 
@@ -485,6 +487,18 @@ internal sealed class ButtonWindow : Window, IGestureHost
         // Already open: the half circle closes and the pad stays where it is.
         _machine.CloseMenu();
         if (!_pad.IsOpen) OpenPad();
+    }
+
+    private void OnNumbersTapped()
+    {
+        _machine.CloseMenu();
+    }
+
+    /// <summary>The ring's Keyboard target: shows the Windows touch keyboard, or hides it if it is showing.</summary>
+    private void OnKeyboardTapped()
+    {
+        _machine.CloseMenu();
+        FireLater(new ActionConfig { Type = "keyboard" });
     }
 
     // ------------------------------------------------------------------ swipes
