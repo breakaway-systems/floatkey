@@ -23,7 +23,7 @@ internal interface IGestureHost
 
     void FireTap();
 
-    /// <summary>Shows or hides the half circle together with its backdrop and the X on the button.</summary>
+    /// <summary>Shows or hides the menu ring together with its backdrop and the X on the button.</summary>
     void SetMenuOpen(bool open);
 
     void DragTo(Point screen);
@@ -61,7 +61,7 @@ internal sealed class GestureMachine
     /// <summary>The armed swipe direction, or None.</summary>
     public SwipeDir Swipe { get; private set; } = SwipeDir.None;
 
-    /// <summary>The half circle is open (it stays open after release until closed).</summary>
+    /// <summary>The menu ring is open (it stays open after release until closed).</summary>
     public bool MenuOpen { get; private set; }
 
     /// <summary>Starts a press. Returns false (and does nothing) if one is already in progress.</summary>
@@ -139,7 +139,7 @@ internal sealed class GestureMachine
     /// <summary>Capture lost or input cancelled: end the press without firing.</summary>
     public void Cancel() => End(cancelled: true);
 
-    /// <summary>Closes the half circle from outside the press: backdrop tap, slot, gear, arrow button, reload, display change.</summary>
+    /// <summary>Closes the menu ring from outside the press: backdrop tap, any ring target, reload, display change.</summary>
     public void CloseMenu()
     {
         SetMenu(false);

@@ -9,7 +9,7 @@ using static FloatKey.NativeMethods;
 namespace FloatKey;
 
 /// <summary>
-/// Lies under the open half circle and covers the work area of the button's monitor, so a tap anywhere
+/// Lies under the open menu ring and covers the work area of the button's monitor, so a tap anywhere
 /// else closes the menu without a global input hook. It is visually transparent but hit-testable: its
 /// background has an alpha of 1/255, and a layered window only lets input through where alpha is 0.
 /// It never activates, so the foreground app keeps focus. The tap that closes the menu is consumed: the

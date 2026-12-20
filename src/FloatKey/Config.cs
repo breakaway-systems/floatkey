@@ -241,7 +241,7 @@ public sealed class AppConfig
     public double ButtonSize { get; set; } = 56;
     public int HoldDelayMs { get; set; } = 350;
 
-    /// <summary>Show the settings gear at the lower end of the half circle.</summary>
+    /// <summary>Show the Settings target at the end of the menu ring.</summary>
     public bool ShowSettingsInMenu { get; set; } = true;
 
     /// <summary>Holding a swipe past the threshold repeats a keys action at the keyboard repeat rate. Missing means true.</summary>
