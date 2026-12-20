@@ -96,19 +96,91 @@ public sealed class PositionConfig
     public static string EdgeName(DockEdge edge) => edge.ToString().ToLowerInvariant();
 }
 
-/// <summary>Swipe actions by absolute direction. The direction that points off-screen for the docked edge is inactive.</summary>
+/// <summary>
+/// The three swipes, relative to the button so they follow it to any edge: <see cref="UpOrLeft"/> runs along the
+/// edge (up on the left and right edges, left on the top and bottom), <see cref="Inward"/> points into the screen,
+/// and <see cref="DownOrRight"/> runs along the edge the other way. The swipe toward the edge is never used.
+/// FloatKey 1.0 stored four absolute directions (up, down, left, right); those are still read and converted for
+/// the edge the button was on (see <see cref="ResolveLegacy"/>).
+/// </summary>
 public sealed class SwipesConfig
 {
+    private ActionConfig? _upOrLeft, _inward, _downOrRight = ActionConfig.KeyCombo("Enter");
+    private bool _hasRelative;
+    private Dictionary<SwipeDir, ActionConfig?>? _legacy;
+
     // Nulls are written so a cleared swipe stays cleared (otherwise the default would come back on load).
-    [JsonIgnore(Condition = JsonIgnoreCondition.Never)] public ActionConfig? Up { get; set; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.Never)] public ActionConfig? Down { get; set; } = ActionConfig.KeyCombo("Enter");
-    [JsonIgnore(Condition = JsonIgnoreCondition.Never)] public ActionConfig? Left { get; set; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.Never)] public ActionConfig? Right { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public ActionConfig? UpOrLeft { get => _upOrLeft; set { _upOrLeft = value; _hasRelative = true; } }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public ActionConfig? Inward { get => _inward; set { _inward = value; _hasRelative = true; } }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public ActionConfig? DownOrRight { get => _downOrRight; set { _downOrRight = value; _hasRelative = true; } }
+
+    // FloatKey 1.0 names: read, never written (null is skipped on write).
+    [JsonPropertyName("up")] public ActionConfig? LegacyUp { get => null; set => Legacy(SwipeDir.Up, value); }
+    [JsonPropertyName("down")] public ActionConfig? LegacyDown { get => null; set => Legacy(SwipeDir.Down, value); }
+    [JsonPropertyName("left")] public ActionConfig? LegacyLeft { get => null; set => Legacy(SwipeDir.Left, value); }
+    [JsonPropertyName("right")] public ActionConfig? LegacyRight { get => null; set => Legacy(SwipeDir.Right, value); }
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Extra { get; set; }
 
-    /// <summary>The swipe direction that points off-screen (toward the edge) and so can't be used.</summary>
+    /// <summary>Set by <see cref="ResolveLegacy"/> when 1.0 directions were converted, so the file can be updated.</summary>
+    [JsonIgnore]
+    public bool ConvertedFromLegacy { get; private set; }
+
+    private void Legacy(SwipeDir dir, ActionConfig? action) => (_legacy ??= new())[dir] = action;
+
+    /// <summary>
+    /// Converts FloatKey 1.0 absolute directions to the three relative swipes for the edge the button is on,
+    /// keeping exactly what each swipe did there. Ignored when the file already has the relative names.
+    /// A 1.0 direction missing from the file takes its 1.0 default (down = Enter, the rest none).
+    /// </summary>
+    public void ResolveLegacy(DockEdge edge)
+    {
+        if (_legacy == null) return;
+        var legacy = _legacy;
+        _legacy = null;
+        if (_hasRelative) return;
+        ActionConfig? Old(SwipeDir d) => legacy.TryGetValue(d, out var a) ? a : d == SwipeDir.Down ? ActionConfig.KeyCombo("Enter") : null;
+        foreach (var slot in new[] { SwipeSlot.UpOrLeft, SwipeSlot.Inward, SwipeSlot.DownOrRight })
+            Set(slot, Old(DirectionFor(slot, edge)));
+        ConvertedFromLegacy = true;
+    }
+
+    public ActionConfig? Get(SwipeSlot slot) => slot switch
+    {
+        SwipeSlot.UpOrLeft => UpOrLeft,
+        SwipeSlot.Inward => Inward,
+        _ => DownOrRight,
+    };
+
+    public void Set(SwipeSlot slot, ActionConfig? action)
+    {
+        switch (slot)
+        {
+            case SwipeSlot.UpOrLeft: UpOrLeft = action; break;
+            case SwipeSlot.Inward: Inward = action; break;
+            default: DownOrRight = action; break;
+        }
+    }
+
+    /// <summary>The action for a swipe in screen direction <paramref name="dir"/> with the button on <paramref name="edge"/>.</summary>
+    public ActionConfig? ForDirection(SwipeDir dir, DockEdge edge) => SlotFor(dir, edge) is { } slot ? Get(slot) : null;
+
+    /// <summary>The direction that points into the screen, away from the docked edge.</summary>
+    public static SwipeDir InwardFor(DockEdge edge) => edge switch
+    {
+        DockEdge.Left => SwipeDir.Right,
+        DockEdge.Top => SwipeDir.Down,
+        DockEdge.Bottom => SwipeDir.Up,
+        _ => SwipeDir.Left,
+    };
+
+    /// <summary>The swipe direction that points off-screen (toward the edge) and so is never used.</summary>
     public static SwipeDir InactiveFor(DockEdge edge) => edge switch
     {
         DockEdge.Left => SwipeDir.Left,
@@ -117,28 +189,31 @@ public sealed class SwipesConfig
         _ => SwipeDir.Right,
     };
 
-    public ActionConfig? Get(SwipeDir dir) => dir switch
+    /// <summary>Which of the three swipes a screen direction is on <paramref name="edge"/>; null for none or off-screen.</summary>
+    public static SwipeSlot? SlotFor(SwipeDir dir, DockEdge edge)
     {
-        SwipeDir.Up => Up,
-        SwipeDir.Down => Down,
-        SwipeDir.Left => Left,
-        SwipeDir.Right => Right,
-        _ => null,
-    };
+        if (dir == SwipeDir.None || dir == InactiveFor(edge)) return null;
+        if (dir == InwardFor(edge)) return SwipeSlot.Inward;
+        return dir is SwipeDir.Up or SwipeDir.Left ? SwipeSlot.UpOrLeft : SwipeSlot.DownOrRight;
+    }
 
-    public void Set(SwipeDir dir, ActionConfig? action)
+    /// <summary>The screen direction of a swipe with the button on <paramref name="edge"/>.</summary>
+    public static SwipeDir DirectionFor(SwipeSlot slot, DockEdge edge)
     {
-        switch (dir)
+        bool side = edge is DockEdge.Left or DockEdge.Right;
+        return slot switch
         {
-            case SwipeDir.Up: Up = action; break;
-            case SwipeDir.Down: Down = action; break;
-            case SwipeDir.Left: Left = action; break;
-            case SwipeDir.Right: Right = action; break;
-        }
+            SwipeSlot.Inward => InwardFor(edge),
+            SwipeSlot.UpOrLeft => side ? SwipeDir.Up : SwipeDir.Left,
+            _ => side ? SwipeDir.Down : SwipeDir.Right,
+        };
     }
 }
 
 public enum SwipeDir { None, Up, Down, Left, Right }
+
+/// <summary>The three swipes, relative to the docked edge.</summary>
+public enum SwipeSlot { UpOrLeft, Inward, DownOrRight }
 
 /// <summary>The "Show the touch keyboard" value FloatKey replaced. <see cref="Previous"/> null means the value was absent.</summary>
 public sealed class TouchKeyboardRestore
@@ -213,13 +288,14 @@ public sealed class AppConfig
         }
         Slots = cleaned;
 
-        Swipes ??= new SwipesConfig();
-
         Position ??= new PositionConfig();
         Position.Edge = PositionConfig.EdgeName(Position.Dock);
         if (double.IsNaN(Position.Percent) || double.IsInfinity(Position.Percent))
             Position.Percent = 50;
         Position.Percent = Math.Clamp(Position.Percent, 0, 100);
+
+        Swipes ??= new SwipesConfig();
+        Swipes.ResolveLegacy(Position.Dock);
 
         if (double.IsNaN(ButtonSize) || double.IsInfinity(ButtonSize)) ButtonSize = 56;
         ButtonSize = Math.Clamp(ButtonSize, 56, 160);
@@ -296,6 +372,9 @@ internal static class ConfigStore
             string json = ReadConfigText();
             var cfg = JsonSerializer.Deserialize<AppConfig>(json, Options) ?? throw new JsonException("Config is empty.");
             cfg.Normalize();
+            // A FloatKey 1.0 file names swipes by screen direction. They were converted for the edge the button is on;
+            // write the converted swipes back now, so moving the button later can't change what they do.
+            if (cfg.Swipes is { ConvertedFromLegacy: true } swipes) PatchKey("swipes", JsonSerializer.SerializeToNode(swipes, Options));
             return cfg;
         }
         catch (Exception ex)
@@ -315,25 +394,34 @@ internal static class ConfigStore
     /// </summary>
     public static bool SavePosition(PositionConfig position)
     {
+        if (!File.Exists(FilePath))
+        {
+            var fresh = AppConfig.CreateDefault();
+            fresh.Position = new PositionConfig { Edge = position.Edge, Percent = position.Percent };
+            return Save(fresh);
+        }
+        return PatchKey("position", JsonSerializer.SerializeToNode(position, Options));
+    }
+
+    /// <summary>
+    /// Replaces one top-level key in the file on disk, leaving every other field untouched.
+    /// Returns false and writes nothing if the file is missing or can't be parsed.
+    /// </summary>
+    private static bool PatchKey(string name, JsonNode? value)
+    {
         try
         {
-            if (!File.Exists(FilePath))
-            {
-                var fresh = AppConfig.CreateDefault();
-                fresh.Position = new PositionConfig { Edge = position.Edge, Percent = position.Percent };
-                return Save(fresh);
-            }
-
+            if (!File.Exists(FilePath)) return false;
             var root = JsonNode.Parse(ReadConfigText(),
                 new JsonNodeOptions { PropertyNameCaseInsensitive = true },
                 new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })
                 as JsonObject;
             if (root == null) return false;
 
-            // Replace an existing "position" key whatever its casing, so we don't end up with two.
+            // Replace an existing key whatever its casing, so we don't end up with two.
             foreach (var key in root.Select(p => p.Key).ToList())
-                if (string.Equals(key, "position", StringComparison.OrdinalIgnoreCase)) root.Remove(key);
-            root["position"] = JsonSerializer.SerializeToNode(position, Options);
+                if (string.Equals(key, name, StringComparison.OrdinalIgnoreCase)) root.Remove(key);
+            root[name] = value;
 
             return WriteAtomic(root.ToJsonString(Options));
         }

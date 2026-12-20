@@ -104,13 +104,7 @@ internal static class OverlayLayout
     }
 
     /// <summary>The swipe direction that points away from the docked edge, into the screen.</summary>
-    public static SwipeDir Inward(DockEdge edge) => edge switch
-    {
-        DockEdge.Left => SwipeDir.Right,
-        DockEdge.Top => SwipeDir.Down,
-        DockEdge.Bottom => SwipeDir.Up,
-        _ => SwipeDir.Left,
-    };
+    public static SwipeDir Inward(DockEdge edge) => SwipesConfig.InwardFor(edge);
 
     private static int Clamp(int v, int min, int max) => max < min ? min : Math.Clamp(v, min, max);
 }

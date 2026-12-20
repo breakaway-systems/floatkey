@@ -492,8 +492,7 @@ internal sealed class ButtonWindow : Window, IGestureHost
     /// <summary>The action for a swipe, or null when unassigned or when it points off-screen for the docked edge.</summary>
     private ActionConfig? SwipeAction(SwipeDir dir)
     {
-        if (dir == SwipeDir.None || dir == SwipesConfig.InactiveFor(_config.Position!.Dock)) return null;
-        return _config.Swipes?.Get(dir);
+        return _config.Swipes?.ForDirection(dir, _config.Position!.Dock);
     }
 
     /// <summary>Nudges the face a few pixels toward <paramref name="dir"/>; None returns it to centre. It stays for the whole hold.</summary>

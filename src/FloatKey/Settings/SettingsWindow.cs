@@ -83,8 +83,8 @@ internal sealed class SettingsWindow : Window
         content.Children.Add(Ui.H3("Swipe actions"));
         content.Children.Add(Ui.Lede("A short, quick swipe on the button sends these. The direction that points off the screen can't be used where the button is docked; its setting is kept for other placements."));
         var swipes = working.Swipes ?? new SwipesConfig();
-        foreach (var dir in new[] { SwipeDir.Up, SwipeDir.Down, SwipeDir.Left, SwipeDir.Right })
-            content.Children.Add(AddSwipeRow(dir, swipes.Get(dir)).Card);
+        foreach (var slot in new[] { SwipeSlot.UpOrLeft, SwipeSlot.Inward, SwipeSlot.DownOrRight })
+            content.Children.Add(AddSwipeRow(slot, swipes.Get(slot)).Card);
         var repeat = new StackPanel();
         _swipeRepeat = Ui.Switch("Hold a swipe to repeat it");
         _swipeRepeat.IsChecked = working.SwipeRepeat;
@@ -221,30 +221,24 @@ internal sealed class SettingsWindow : Window
         if (_bottomNote == null) return;
         var edge = SelectedEdge;
         _bottomNote.Visibility = edge == DockEdge.Bottom ? Visibility.Visible : Visibility.Collapsed;
-        var inactive = SwipesConfig.InactiveFor(edge);
-        foreach (var row in _swipeRows) row.SetAvailable(row.Direction != inactive, edge);
+        foreach (var row in _swipeRows) row.Relabel(edge);
     }
 
     private sealed class SwipeRow
     {
-        public required SwipeDir Direction;
+        public required SwipeSlot Slot;
         public required Border Card;
         public required CheckBox Enabled;
         public required TextBlock Title;
         public required ActionEditor Editor;
 
-        public void SetAvailable(bool available, DockEdge edge)
-        {
-            string name = "Swipe " + Direction.ToString().ToLowerInvariant();
-            Title.Text = available ? name : $"{name} · unavailable while docked {edge.ToString().ToLowerInvariant()}";
-            Title.SetResourceReference(TextBlock.ForegroundProperty, available ? "FK.Brush.Ink" : "FK.Brush.Ink3");
-            Card.IsEnabled = available;
-        }
+        public void Relabel(DockEdge edge) =>
+            Title.Text = "Swipe " + SwipesConfig.DirectionFor(Slot, edge).ToString().ToLowerInvariant();
     }
 
-    private SwipeRow AddSwipeRow(SwipeDir dir, ActionConfig? action)
+    private SwipeRow AddSwipeRow(SwipeSlot slot, ActionConfig? action)
     {
-        var title = Ui.Text("Swipe " + dir.ToString().ToLowerInvariant(), weight: FontWeights.SemiBold);
+        var title = Ui.Text("", weight: FontWeights.SemiBold);
         var enabled = new CheckBox { Content = title, IsChecked = action != null };
         enabled.SetResourceReference(StyleProperty, "FK.Switch");
         var editor = new ActionEditor();
@@ -256,7 +250,7 @@ internal sealed class SettingsWindow : Window
         var body = new StackPanel();
         body.Children.Add(enabled);
         body.Children.Add(editor);
-        var row = new SwipeRow { Direction = dir, Card = Ui.Card(body), Enabled = enabled, Title = title, Editor = editor };
+        var row = new SwipeRow { Slot = slot, Card = Ui.Card(body), Enabled = enabled, Title = title, Editor = editor };
         _swipeRows.Add(row);
         return row;
     }
@@ -459,7 +453,7 @@ internal sealed class SettingsWindow : Window
         }).ToList();
         cfg.Swipes ??= new SwipesConfig();
         foreach (var s in _swipeRows)
-            cfg.Swipes.Set(s.Direction, s.Enabled.IsChecked == true ? s.Editor.Build() : null);
+            cfg.Swipes.Set(s.Slot, s.Enabled.IsChecked == true ? s.Editor.Build() : null);
 
         var edge = SelectedEdge;
         cfg.Position ??= new PositionConfig();
