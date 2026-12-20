@@ -56,3 +56,38 @@ internal static class Theme
         return group;
     }
 }
+
+/// <summary>
+/// radius-pill. WPF scales an oversized corner radius separately along each side, which turns a "999" pill into
+/// an ellipse, so a pill border instead keeps its radius at half its height (or width, if narrower) as it resizes.
+/// Set <c>Pill.IsPill="True"</c> on a Border in XAML, or <see cref="SetIsPill"/> in code.
+/// </summary>
+public static class Pill
+{
+    public static readonly DependencyProperty IsPillProperty = DependencyProperty.RegisterAttached(
+        "IsPill", typeof(bool), typeof(Pill), new PropertyMetadata(false, OnIsPillChanged));
+
+    public static bool GetIsPill(DependencyObject o) => (bool)o.GetValue(IsPillProperty);
+    public static void SetIsPill(DependencyObject o, bool value) => o.SetValue(IsPillProperty, value);
+
+    private static void OnIsPillChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not System.Windows.Controls.Border b) return;
+        b.SizeChanged -= OnSizeChanged;
+        if (e.NewValue is true)
+        {
+            b.SizeChanged += OnSizeChanged;
+            Apply(b);
+        }
+    }
+
+    private static void OnSizeChanged(object sender, SizeChangedEventArgs e) => Apply((System.Windows.Controls.Border)sender);
+
+    private static void Apply(System.Windows.Controls.Border b)
+    {
+        double w = !double.IsNaN(b.Width) ? b.Width : b.ActualWidth;
+        double h = !double.IsNaN(b.Height) ? b.Height : b.ActualHeight;
+        if (w <= 0 || h <= 0) return;
+        b.CornerRadius = new CornerRadius(Math.Min(w, h) / 2);
+    }
+}

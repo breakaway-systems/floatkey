@@ -167,7 +167,7 @@ internal sealed class NumPadWindow : Window
         icon.HorizontalAlignment = HorizontalAlignment.Center;
         icon.VerticalAlignment = VerticalAlignment.Center;
         var face = new Border { Width = 44, Height = 44, Background = Brushes.Transparent, Child = icon };
-        face.SetResourceReference(Border.CornerRadiusProperty, "FK.Radius.Pill");
+        Pill.SetIsPill(face, true);
         System.Windows.Automation.AutomationProperties.SetName(face, name);
         _parts.Add(new Part { Kind = kind, Face = face, Ink = icon });
         return face;

@@ -55,10 +55,10 @@ internal static class OverlayLayout
     /// <summary>Width of the number pad card.</summary>
     public const double NumPadWidthDip = 220;
     /// <summary>
-    /// Height of the number pad card: 4 top padding, 44 header, 8, four rows of 52-DIP keys with 8 between, 8,
-    /// the 52-DIP Enter key, 12 bottom padding.
+    /// Height of the number pad card: 1 border, 4 top padding, 44 header, 8, four rows of 52-DIP keys with 8
+    /// between, 8, the 52-DIP Enter key, 12 bottom padding, 1 border.
     /// </summary>
-    public const double NumPadHeightDip = 4 + 44 + 8 + 4 * 52 + 3 * 8 + 8 + 52 + 12;
+    public const double NumPadHeightDip = 1 + 4 + 44 + 8 + 4 * 52 + 3 * 8 + 8 + 52 + 12 + 1;
     /// <summary>Transparent margin around the card for its shadow (shadow-3).</summary>
     public const double NumPadShadowDip = 48;
     /// <summary>

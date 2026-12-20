@@ -5,19 +5,18 @@
 -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+                    xmlns:fk="clr-namespace:FloatKey">
 
     <!--
-      Corner radii. Buttons, chips, segments, switches and steppers are pills; fields, pickers, keys, the swipe
+      Corner radii. Buttons, chips, segments, switches and steppers are pills (radius-pill, kept at half the height by fk:Pill.IsPill); fields, pickers, keys, the swipe
       label and toasts use radius-sm (12px); cards and the number pad radius-md (20px).
       Focus rings sit 2px outside the control with 2px stroke, so their radius is the control's + 4.
     -->
     <CornerRadius x:Key="FK.Radius.Xs">6</CornerRadius>        <!-- radius-xs: badges (key caps), list rows -->
     <CornerRadius x:Key="FK.Radius.Sm">12</CornerRadius>       <!-- radius-sm: fields, pickers, keys, toast -->
     <CornerRadius x:Key="FK.Radius.Md">20</CornerRadius>       <!-- radius-md: cards, number pad -->
-    <CornerRadius x:Key="FK.Radius.Pill">999</CornerRadius>    <!-- radius-pill: buttons, chips, segments, switches -->
     <CornerRadius x:Key="FK.Radius.SmRing">16</CornerRadius>   <!-- focus ring around radius-sm controls -->
-    <CornerRadius x:Key="FK.Radius.PillRing">999</CornerRadius>
     <!-- radius-xs as a number: the rounded corners of the menu ring segments. -->
     <sys:Double x:Key="FK.Radius.XsValue">6</sys:Double>
     <!-- Input edges (fields, pickers, chips, switch tracks, steppers, secondary buttons). -->
@@ -28,7 +27,7 @@
         <Setter Property="Control.Template">
             <Setter.Value>
                 <ControlTemplate>
-                    <Border Margin="-4" BorderThickness="2" CornerRadius="{StaticResource FK.Radius.PillRing}" SnapsToDevicePixels="True"
+                    <Border Margin="-4" BorderThickness="2" fk:Pill.IsPill="True" SnapsToDevicePixels="True"
                             BorderBrush="{DynamicResource FK.Brush.Focus}"/>
                 </ControlTemplate>
             </Setter.Value>
@@ -50,7 +49,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource FK.Radius.Pill}"
+                            BorderThickness="{TemplateBinding BorderThickness}" fk:Pill.IsPill="True"
                             Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
                     </Border>
@@ -158,7 +157,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ToggleButton">
                     <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource FK.Radius.Pill}"
+                            BorderThickness="{TemplateBinding BorderThickness}" fk:Pill.IsPill="True"
                             Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <Path x:Name="Check" Data="M5,12.5 L10,17 L19,7" Width="16" Height="16" Stretch="Uniform" Margin="0,0,4,0"
@@ -199,7 +198,7 @@
     -->
     <Style x:Key="FK.SegmentedTrack" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource FK.Brush.SurfaceDeep}"/>
-        <Setter Property="CornerRadius" Value="{StaticResource FK.Radius.Pill}"/>
+        <Setter Property="fk:Pill.IsPill" Value="True"/>
         <Setter Property="Padding" Value="3"/>
     </Style>
     <Style x:Key="FK.Segment" TargetType="RadioButton">
@@ -216,7 +215,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border Background="{TemplateBinding Background}" CornerRadius="{StaticResource FK.Radius.Pill}"
+                    <Border Background="{TemplateBinding Background}" fk:Pill.IsPill="True"
                             Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
@@ -382,15 +381,15 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <ContentPresenter VerticalAlignment="Center" Margin="0,0,16,0"/>
+                        <ContentPresenter x:Name="Label" VerticalAlignment="Center" Margin="0,0,16,0"/>
                         <Grid Grid.Column="1" VerticalAlignment="Center">
-                            <Border x:Name="Ring" Margin="-4" CornerRadius="{StaticResource FK.Radius.PillRing}" BorderThickness="2" Visibility="Hidden"
+                            <Border x:Name="Ring" Margin="-4" fk:Pill.IsPill="True" BorderThickness="2" Visibility="Hidden"
                                     BorderBrush="{DynamicResource FK.Brush.Focus}"/>
-                            <Border x:Name="Track" Width="52" Height="32" CornerRadius="{StaticResource FK.Radius.Pill}"
+                            <Border x:Name="Track" Width="52" Height="32" fk:Pill.IsPill="True"
                                     BorderThickness="{StaticResource FK.Border.Input}"
                                     Background="{DynamicResource FK.Brush.SurfaceAlt}" BorderBrush="{DynamicResource FK.Brush.BorderInput}">
                                 <Border x:Name="Knob" Width="22" Height="22" Margin="3,0" HorizontalAlignment="Left"
-                                        CornerRadius="{StaticResource FK.Radius.Pill}" Background="{DynamicResource FK.Brush.Ink2}"/>
+                                        fk:Pill.IsPill="True" Background="{DynamicResource FK.Brush.Ink2}"/>
                             </Border>
                         </Grid>
                     </Grid>
@@ -400,6 +399,10 @@
                             <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource FK.Brush.Accent}"/>
                             <Setter TargetName="Knob" Property="Background" Value="{DynamicResource FK.Brush.Surface}"/>
                             <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+                        </Trigger>
+                        <!-- A bare toggle (its label is elsewhere in the row): no gap before the track. -->
+                        <Trigger Property="Content" Value="{x:Null}">
+                            <Setter TargetName="Label" Property="Margin" Value="0"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Ring" Property="Visibility" Value="Visible"/>
