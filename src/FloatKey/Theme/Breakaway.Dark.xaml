@@ -68,5 +68,10 @@
     <SolidColorBrush x:Key="FK.Brush.Danger" Color="#FF8F80"/>         <!-- danger -->
     <SolidColorBrush x:Key="FK.Brush.DangerTint" Color="#45231F"/>     <!-- danger-tint -->
     <!-- shadow-3 (floating panels) -->
+    <SolidColorBrush x:Key="FK.Brush.Accent" Color="#B8E62E"/>         <!-- accent: switch track when on -->
+    <SolidColorBrush x:Key="FK.Brush.SurfaceDeep" Color="#111417"/>    <!-- surface-deep: segmented track -->
+    <SolidColorBrush x:Key="FK.Brush.Success" Color="#5CCF9A"/>        <!-- success: toast check -->
     <DropShadowEffect x:Key="FK.Effect.FloatShadow" Color="#000000" Opacity="0.55" BlurRadius="40" ShadowDepth="16" Direction="270"/>
+    <!-- shadow-1 (settings cards) -->
+    <DropShadowEffect x:Key="FK.Effect.CardShadow" Color="#000000" Opacity="0.40" BlurRadius="2" ShadowDepth="1" Direction="270"/>
 </ResourceDictionary>

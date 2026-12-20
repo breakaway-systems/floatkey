@@ -20,6 +20,8 @@
     <sys:Double x:Key="FK.Font.SmallSize">14</sys:Double>   <!-- small -->
     <sys:Double x:Key="FK.Font.ButtonSize">15</sys:Double>  <!-- button -->
     <sys:Double x:Key="FK.Font.CaptionSize">12</sys:Double> <!-- caption -->
+    <sys:Double x:Key="FK.Font.TitleSize">18</sys:Double>   <!-- title (18 / 600): settings row headings, number pad keys -->
+    <sys:Double x:Key="FK.Font.BadgeSize">13</sys:Double>   <!-- badge (13 / 500): key caps -->
 
     <!-- Icons: 24px stroke glyphs, 2px stroke, round caps/joins, drawn in currentColor. -->
     <Geometry x:Key="FK.Icon.Alert">M12,3 A9,9 0 1 1 12,21 A9,9 0 1 1 12,3 Z M12,7.5 L12,12.5 M12,16 L12.01,16</Geometry>
@@ -29,6 +31,20 @@
     <Geometry x:Key="FK.Icon.Plus">M12,5 L12,19 M5,12 L19,12</Geometry>
     <Geometry x:Key="FK.Icon.Check">M5,12.5 L10,17 L19,7</Geometry>
     <Geometry x:Key="FK.Icon.Move">M12,3 L12,21 M3,12 L21,12 M9,6 L12,3 L15,6 M9,18 L12,21 L15,18 M6,9 L3,12 L6,15 M18,9 L21,12 L18,15</Geometry>
+    <Geometry x:Key="FK.Icon.Numbers">M5,3 L19,3 A2,2 0 0 1 21,5 L21,19 A2,2 0 0 1 19,21 L5,21 A2,2 0 0 1 3,19 L3,5 A2,2 0 0 1 5,3 Z M8,8 L8.01,8 M12,8 L12.01,8 M16,8 L16.01,8 M8,12 L8.01,12 M12,12 L12.01,12 M16,12 L16.01,12 M8,16 L8.01,16 M12,16 L12.01,16 M16,16 L16.01,16</Geometry>
+    <Geometry x:Key="FK.Icon.Keyboard">M4,6 L20,6 A2,2 0 0 1 22,8 L22,16 A2,2 0 0 1 20,18 L4,18 A2,2 0 0 1 2,16 L2,8 A2,2 0 0 1 4,6 Z M6,10 L6.01,10 M10,10 L10.01,10 M14,10 L14.01,10 M18,10 L18.01,10 M8,14 L16,14</Geometry>
+    <Geometry x:Key="FK.Icon.Gear">M18.859,10.604 L21.528,10.830 L21.528,13.170 L18.859,13.396 A7,7 0 0 1 17.837,15.864 L19.565,17.910 L17.910,19.565 L15.864,17.837 A7,7 0 0 1 13.396,18.859 L13.170,21.528 L10.830,21.528 L10.604,18.859 A7,7 0 0 1 8.136,17.837 L6.090,19.565 L4.435,17.910 L6.163,15.864 A7,7 0 0 1 5.141,13.396 L2.472,13.170 L2.472,10.830 L5.141,10.604 A7,7 0 0 1 6.163,8.136 L4.435,6.090 L6.090,4.435 L8.136,6.163 A7,7 0 0 1 10.604,5.141 L10.830,2.472 L13.170,2.472 L13.396,5.141 A7,7 0 0 1 15.864,6.163 L17.910,4.435 L19.565,6.090 L17.837,8.136 A7,7 0 0 1 18.859,10.604 Z M15,12 A3,3 0 0 1 9,12 A3,3 0 0 1 15,12 Z</Geometry>
+    <Geometry x:Key="FK.Icon.Backspace">M9,5 L21,5 L21,19 L9,19 L3,12 Z M12,9.5 L17,14.5 M17,9.5 L12,14.5</Geometry>
+    <!-- Grip dots (drag handles); drawn with a 2.5px stroke. -->
+    <Geometry x:Key="FK.Icon.Grip">M9,6 L9.01,6 M15,6 L15.01,6 M9,12 L9.01,12 M15,12 L15.01,12 M9,18 L9.01,18 M15,18 L15.01,18</Geometry>
+    <Geometry x:Key="FK.Icon.ArrowUp">M12,19 L12,5 M6,11 L12,5 L18,11</Geometry>
+    <Geometry x:Key="FK.Icon.ArrowDown">M12,5 L12,19 M6,13 L12,19 L18,13</Geometry>
+    <Geometry x:Key="FK.Icon.ArrowLeft">M19,12 L5,12 M11,6 L5,12 L11,18</Geometry>
+    <Geometry x:Key="FK.Icon.ArrowRight">M5,12 L19,12 M13,6 L19,12 L13,18</Geometry>
+    <Geometry x:Key="FK.Icon.Tap">M12,9 A3,3 0 1 1 12,15 A3,3 0 1 1 12,9 Z M12,4 A8,8 0 1 1 12,20 A8,8 0 1 1 12,4 Z</Geometry>
+    <Geometry x:Key="FK.Icon.Trash">M4,7 L20,7 M9,7 L9,4 L15,4 L15,7 M6,7 L7,20 L17,20 L18,7 M10,11 L10,16 M14,11 L14,16</Geometry>
+    <Geometry x:Key="FK.Icon.Minus">M6,12 L18,12</Geometry>
+    <Geometry x:Key="FK.Icon.PlusSmall">M6,12 L18,12 M12,6 L12,18</Geometry>
     <!-- Type: body family "DM Sans" (not bundled; falls back to Segoe UI Variable / Segoe UI). -->
     <FontFamily x:Key="FK.Font.Family">DM Sans, Segoe UI Variable Text, Segoe UI Variable, Segoe UI</FontFamily>
     <!-- "label" style: 14px / 600 (step names). -->
@@ -42,7 +58,8 @@
     <sys:Double x:Key="FK.Opacity.Idle">1</sys:Double>
     <sys:Double x:Key="FK.Opacity.Pressed">1</sys:Double>
     <sys:Double x:Key="FK.Button.PressedScale">0.96</sys:Double>
-    <sys:Double x:Key="FK.Slot.HighlightScale">1.08</sys:Double>
+    <!-- A pressed menu-ring segment slides this far outward (DIP) and takes the cta fill. -->
+    <sys:Double x:Key="FK.Slot.PressedOffset">5</sys:Double>
 
     <!-- Motion: "short (150ms ease), always up and forward". CSS ease = cubic-bezier(.25,.1,.25,1). -->
     <Duration x:Key="FK.Motion.Open">0:0:0.15</Duration>

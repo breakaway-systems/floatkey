@@ -4,46 +4,52 @@
   Touch: every control is at least 44px tall (target-min); primary actions are 56px (control-h-lg).
 -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+                    xmlns:fk="clr-namespace:FloatKey">
 
     <!--
-      Corner radii. Settings controls use radius-sm (12px) for buttons, chips, fields, pickers and switches.
+      Corner radii. Buttons, chips, segments, switches and steppers are pills (radius-pill, kept at half the height by fk:Pill.IsPill); fields, pickers, keys, the swipe
+      label and toasts use radius-sm (12px); cards and the number pad radius-md (20px).
       Focus rings sit 2px outside the control with 2px stroke, so their radius is the control's + 4.
     -->
-    <CornerRadius x:Key="FK.Radius.Xs">6</CornerRadius>        <!-- radius-xs: list rows, badges -->
-    <CornerRadius x:Key="FK.Radius.Sm">12</CornerRadius>       <!-- radius-sm: buttons, chips, fields, pickers, switches -->
-    <CornerRadius x:Key="FK.Radius.Md">20</CornerRadius>       <!-- radius-md: cards, toast -->
+    <CornerRadius x:Key="FK.Radius.Xs">6</CornerRadius>        <!-- radius-xs: badges (key caps), list rows -->
+    <CornerRadius x:Key="FK.Radius.Sm">12</CornerRadius>       <!-- radius-sm: fields, pickers, keys, toast -->
+    <CornerRadius x:Key="FK.Radius.Md">20</CornerRadius>       <!-- radius-md: cards, number pad -->
     <CornerRadius x:Key="FK.Radius.SmRing">16</CornerRadius>   <!-- focus ring around radius-sm controls -->
-    <CornerRadius x:Key="FK.Radius.SwitchKnob">8</CornerRadius>
+    <!-- radius-xs as a number: the rounded corners of the menu ring segments. -->
+    <sys:Double x:Key="FK.Radius.XsValue">6</sys:Double>
+    <!-- Input edges (fields, pickers, chips, switch tracks, steppers, secondary buttons). -->
+    <Thickness x:Key="FK.Border.Input">1.5</Thickness>
 
     <!-- 2px focus ring, 2px offset -->
     <Style x:Key="FK.FocusVisual.Pill">
         <Setter Property="Control.Template">
             <Setter.Value>
                 <ControlTemplate>
-                    <Border Margin="-4" BorderThickness="2" CornerRadius="{StaticResource FK.Radius.SmRing}" SnapsToDevicePixels="True"
+                    <Border Margin="-4" BorderThickness="2" fk:Pill.IsPill="True" SnapsToDevicePixels="True"
                             BorderBrush="{DynamicResource FK.Brush.Focus}"/>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
     </Style>
 
-    <!-- Buttons: radius-sm, in the button type style -->
+    <!-- Buttons: pills in the button type style (15 / 600), control-h 48 -->
     <Style x:Key="FK.Button.Base" TargetType="Button">
         <Setter Property="FocusVisualStyle" Value="{StaticResource FK.FocusVisual.Pill}"/>
         <Setter Property="FontFamily" Value="{DynamicResource FK.Font.Family}"/>
         <Setter Property="FontSize" Value="{DynamicResource FK.Font.ButtonSize}"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="MinHeight" Value="44"/>
+        <Setter Property="MinHeight" Value="48"/>
         <Setter Property="MinWidth" Value="44"/>
         <Setter Property="Padding" Value="24,0"/>
-        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="BorderThickness" Value="{StaticResource FK.Border.Input}"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource FK.Radius.Sm}"
+                            BorderThickness="{TemplateBinding BorderThickness}" fk:Pill.IsPill="True"
                             Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
                     </Border>
@@ -52,9 +58,11 @@
         </Setter>
     </Style>
 
+    <!-- Primary: size lg (56), the one main action per view -->
     <Style x:Key="FK.Button.Primary" TargetType="Button" BasedOn="{StaticResource FK.Button.Base}">
         <Setter Property="MinHeight" Value="56"/>
         <Setter Property="Padding" Value="32,0"/>
+        <Setter Property="FontSize" Value="16"/>
         <Setter Property="Background" Value="{DynamicResource FK.Brush.Cta}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource FK.Brush.Cta}"/>
         <Setter Property="Foreground" Value="{DynamicResource FK.Brush.OnCta}"/>
@@ -93,11 +101,27 @@
         </Style.Triggers>
     </Style>
 
-    <!-- Ghost icon button: 44 x 44 hit area -->
+    <!-- Secondary, size lg (56): Cancel next to Save -->
+    <Style x:Key="FK.Button.SecondaryLarge" TargetType="Button" BasedOn="{StaticResource FK.Button.Secondary}">
+        <Setter Property="MinHeight" Value="56"/>
+        <Setter Property="Padding" Value="32,0"/>
+        <Setter Property="FontSize" Value="16"/>
+    </Style>
+
+    <!-- Secondary, size sm (14px text); kept at the 44px target-min -->
+    <Style x:Key="FK.Button.SecondarySmall" TargetType="Button" BasedOn="{StaticResource FK.Button.Secondary}">
+        <Setter Property="MinHeight" Value="44"/>
+        <Setter Property="Padding" Value="16,0"/>
+        <Setter Property="FontSize" Value="14"/>
+    </Style>
+
+    <!-- Ghost icon button: 44 x 44 round hit area -->
     <Style x:Key="FK.Button.Icon" TargetType="Button" BasedOn="{StaticResource FK.Button.Base}">
         <Setter Property="Width" Value="44"/>
         <Setter Property="Height" Value="44"/>
+        <Setter Property="MinHeight" Value="44"/>
         <Setter Property="Padding" Value="0"/>
+        <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderBrush" Value="Transparent"/>
         <Setter Property="Foreground" Value="{DynamicResource FK.Brush.Ink2}"/>
@@ -115,29 +139,38 @@
         </Style.Triggers>
     </Style>
 
-    <!-- Chips (modifier toggles, segmented type picker). Checked = the primary (cta) fill. -->
+    <!-- Toggle chip (modifier keys): pill, 1.5px input edge; on = border-strong fill with a check -->
     <Style x:Key="FK.Chip" TargetType="ToggleButton">
         <Setter Property="FocusVisualStyle" Value="{StaticResource FK.FocusVisual.Pill}"/>
         <Setter Property="FontFamily" Value="{DynamicResource FK.Font.Family}"/>
         <Setter Property="FontSize" Value="{DynamicResource FK.Font.ButtonSize}"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="MinHeight" Value="44"/>
-        <Setter Property="MinWidth" Value="64"/>
-        <Setter Property="Padding" Value="18,0"/>
-        <Setter Property="Margin" Value="0,0,8,8"/>
+        <Setter Property="Padding" Value="16,0"/>
+        <Setter Property="Margin" Value="0,0,8,0"/>
         <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="Background" Value="{DynamicResource FK.Brush.SurfaceRaised}"/>
+        <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderBrush" Value="{DynamicResource FK.Brush.BorderInput}"/>
         <Setter Property="Foreground" Value="{DynamicResource FK.Brush.Ink}"/>
-        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="BorderThickness" Value="{StaticResource FK.Border.Input}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ToggleButton">
                     <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource FK.Radius.Sm}"
+                            BorderThickness="{TemplateBinding BorderThickness}" fk:Pill.IsPill="True"
                             Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Path x:Name="Check" Data="M5,12.5 L10,17 L19,7" Width="16" Height="16" Stretch="Uniform" Margin="0,0,4,0"
+                                  Stroke="{TemplateBinding Foreground}" StrokeThickness="2.5" StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed" VerticalAlignment="Center"/>
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </StackPanel>
                     </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -146,9 +179,9 @@
                 <Setter Property="Background" Value="{DynamicResource FK.Brush.HoverTint}"/>
             </Trigger>
             <Trigger Property="IsChecked" Value="True">
-                <Setter Property="Background" Value="{DynamicResource FK.Brush.Cta}"/>
-                <Setter Property="BorderBrush" Value="{DynamicResource FK.Brush.Cta}"/>
-                <Setter Property="Foreground" Value="{DynamicResource FK.Brush.OnCta}"/>
+                <Setter Property="Background" Value="{DynamicResource FK.Brush.BorderStrong}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource FK.Brush.BorderStrong}"/>
+                <Setter Property="Foreground" Value="{DynamicResource FK.Brush.Surface}"/>
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Background" Value="{DynamicResource FK.Brush.HoverTint}"/>
@@ -158,7 +191,52 @@
         </Style.Triggers>
     </Style>
 
-    <!-- Text fields: radius-sm, border-input edge, focus ring on keyboard focus, danger edge when Tag="error" -->
+    <!--
+      Segmented control (single choice: tabs, action type, edge). The track is a surface-deep pill
+      (FK.SegmentedTrack, 3px inset); each option is a 38px pill, the chosen one border-strong with surface text.
+      With the 3px inset the whole control is 44px tall.
+    -->
+    <Style x:Key="FK.SegmentedTrack" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource FK.Brush.SurfaceDeep}"/>
+        <Setter Property="fk:Pill.IsPill" Value="True"/>
+        <Setter Property="Padding" Value="3"/>
+    </Style>
+    <Style x:Key="FK.Segment" TargetType="RadioButton">
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FK.FocusVisual.Pill}"/>
+        <Setter Property="FontFamily" Value="{DynamicResource FK.Font.Family}"/>
+        <Setter Property="FontSize" Value="{DynamicResource FK.Font.LabelSize}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="MinHeight" Value="38"/>
+        <Setter Property="Padding" Value="16,0"/>
+        <Setter Property="Margin" Value="1,0"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource FK.Brush.Ink2}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border Background="{TemplateBinding Background}" fk:Pill.IsPill="True"
+                            Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource FK.Brush.Ink}"/>
+            </Trigger>
+            <Trigger Property="IsChecked" Value="True">
+                <Setter Property="Background" Value="{DynamicResource FK.Brush.BorderStrong}"/>
+                <Setter Property="Foreground" Value="{DynamicResource FK.Brush.Surface}"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource FK.Brush.Ink3}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Text fields: control-h 48, radius-sm, 1.5px input edge, focus ring on keyboard focus, danger edge when Tag="error" -->
     <Style x:Key="FK.TextBox" TargetType="TextBox">
         <Setter Property="FontFamily" Value="{DynamicResource FK.Font.Family}"/>
         <Setter Property="FontSize" Value="{DynamicResource FK.Font.BodySize}"/>
@@ -167,9 +245,9 @@
         <Setter Property="SelectionBrush" Value="{DynamicResource FK.Brush.Focus}"/>
         <Setter Property="Background" Value="{DynamicResource FK.Brush.SurfaceRaised}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource FK.Brush.BorderInput}"/>
-        <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="MinHeight" Value="44"/>
-        <Setter Property="Padding" Value="12,8"/>
+        <Setter Property="BorderThickness" Value="{StaticResource FK.Border.Input}"/>
+        <Setter Property="MinHeight" Value="48"/>
+        <Setter Property="Padding" Value="14,8"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="Template">
@@ -191,6 +269,7 @@
                         </Trigger>
                         <Trigger Property="Tag" Value="error">
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource FK.Brush.Danger}"/>
+                            <Setter TargetName="Bd" Property="BorderThickness" Value="2"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource FK.Brush.HoverTint}"/>
@@ -203,17 +282,17 @@
         </Setter>
     </Style>
 
-    <!-- Combo box (key picker): field look, 44px rows, touch-scrollable drop-down -->
+    <!-- Picker (the key list): 44px trigger, radius-sm, 1.5px input edge, 15 / 500 text, touch-scrollable 44px rows -->
     <Style x:Key="FK.ComboBoxItem" TargetType="ComboBoxItem">
         <Setter Property="FontFamily" Value="{DynamicResource FK.Font.Family}"/>
-        <Setter Property="FontSize" Value="{DynamicResource FK.Font.BodySize}"/>
+        <Setter Property="FontSize" Value="{DynamicResource FK.Font.ButtonSize}"/>
         <Setter Property="Foreground" Value="{DynamicResource FK.Brush.Ink}"/>
         <Setter Property="MinHeight" Value="44"/>
         <Setter Property="Padding" Value="12,0"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ComboBoxItem">
-                    <Border x:Name="Bd" Background="Transparent" CornerRadius="{StaticResource FK.Radius.Xs}" Padding="{TemplateBinding Padding}">
+                    <Border x:Name="Bd" Background="Transparent" CornerRadius="{StaticResource FK.Radius.Sm}" Padding="{TemplateBinding Padding}">
                         <ContentPresenter VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -221,7 +300,6 @@
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource FK.Brush.HoverTint}"/>
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter Property="Foreground" Value="{DynamicResource FK.Brush.AccentText}"/>
                             <Setter Property="FontWeight" Value="SemiBold"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -232,10 +310,11 @@
 
     <Style x:Key="FK.ComboBox" TargetType="ComboBox">
         <Setter Property="FontFamily" Value="{DynamicResource FK.Font.Family}"/>
-        <Setter Property="FontSize" Value="{DynamicResource FK.Font.BodySize}"/>
+        <Setter Property="FontSize" Value="{DynamicResource FK.Font.ButtonSize}"/>
+        <Setter Property="FontWeight" Value="Medium"/>
         <Setter Property="Foreground" Value="{DynamicResource FK.Brush.Ink}"/>
         <Setter Property="MinHeight" Value="44"/>
-        <Setter Property="MaxDropDownHeight" Value="352"/>
+        <Setter Property="MaxDropDownHeight" Value="360"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="ItemContainerStyle" Value="{StaticResource FK.ComboBoxItem}"/>
         <Setter Property="Template">
@@ -249,15 +328,15 @@
                             <ToggleButton.Template>
                                 <ControlTemplate TargetType="ToggleButton">
                                     <Border Background="{DynamicResource FK.Brush.SurfaceRaised}" BorderBrush="{DynamicResource FK.Brush.BorderInput}"
-                                            BorderThickness="1" CornerRadius="{StaticResource FK.Radius.Sm}" SnapsToDevicePixels="True">
-                                        <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0"
+                                            BorderThickness="{StaticResource FK.Border.Input}" CornerRadius="{StaticResource FK.Radius.Sm}" SnapsToDevicePixels="True">
+                                        <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0"
                                               Data="M0,0 L6,6 L12,0" Stroke="{DynamicResource FK.Brush.Ink2}" StrokeThickness="2"
                                               StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
                                     </Border>
                                 </ControlTemplate>
                             </ToggleButton.Template>
                         </ToggleButton>
-                        <ContentPresenter IsHitTestVisible="False" Margin="14,0,44,0" VerticalAlignment="Center" HorizontalAlignment="Left"
+                        <ContentPresenter IsHitTestVisible="False" Margin="12,0,40,0" VerticalAlignment="Center" HorizontalAlignment="Left"
                                           Content="{TemplateBinding SelectionBoxItem}"
                                           ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                           ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"/>
@@ -283,7 +362,10 @@
         </Setter>
     </Style>
 
-    <!-- Switch (CheckBox): label on the left, pill track on the right, whole row is the target -->
+    <!--
+      Switch (CheckBox): the content (title, optional note) on the left, a 52 x 32 pill track on the right; the whole row
+      is the target. On: accent track and edge, surface knob. Off: surface-alt track, input edge, ink-2 knob.
+    -->
     <Style x:Key="FK.Switch" TargetType="CheckBox">
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="FontFamily" Value="{DynamicResource FK.Font.Family}"/>
@@ -299,23 +381,28 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <ContentPresenter VerticalAlignment="Center" Margin="0,0,16,0"/>
+                        <ContentPresenter x:Name="Label" VerticalAlignment="Center" Margin="0,0,16,0"/>
                         <Grid Grid.Column="1" VerticalAlignment="Center">
-                            <Border x:Name="Ring" Margin="-4" CornerRadius="{StaticResource FK.Radius.SmRing}" BorderThickness="2" Visibility="Hidden"
+                            <Border x:Name="Ring" Margin="-4" fk:Pill.IsPill="True" BorderThickness="2" Visibility="Hidden"
                                     BorderBrush="{DynamicResource FK.Brush.Focus}"/>
-                            <Border x:Name="Track" Width="52" Height="32" CornerRadius="{StaticResource FK.Radius.Sm}" BorderThickness="1"
+                            <Border x:Name="Track" Width="52" Height="32" fk:Pill.IsPill="True"
+                                    BorderThickness="{StaticResource FK.Border.Input}"
                                     Background="{DynamicResource FK.Brush.SurfaceAlt}" BorderBrush="{DynamicResource FK.Brush.BorderInput}">
-                                <Border x:Name="Knob" Width="22" Height="22" Margin="4,0" HorizontalAlignment="Left"
-                                        CornerRadius="{StaticResource FK.Radius.SwitchKnob}" Background="{DynamicResource FK.Brush.Ink2}"/>
+                                <Border x:Name="Knob" Width="22" Height="22" Margin="3,0" HorizontalAlignment="Left"
+                                        fk:Pill.IsPill="True" Background="{DynamicResource FK.Brush.Ink2}"/>
                             </Border>
                         </Grid>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Track" Property="Background" Value="{DynamicResource FK.Brush.Cta}"/>
-                            <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource FK.Brush.Cta}"/>
-                            <Setter TargetName="Knob" Property="Background" Value="{DynamicResource FK.Brush.OnCta}"/>
+                            <Setter TargetName="Track" Property="Background" Value="{DynamicResource FK.Brush.Accent}"/>
+                            <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource FK.Brush.Accent}"/>
+                            <Setter TargetName="Knob" Property="Background" Value="{DynamicResource FK.Brush.Surface}"/>
                             <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+                        </Trigger>
+                        <!-- A bare toggle (its label is elsewhere in the row): no gap before the track. -->
+                        <Trigger Property="Content" Value="{x:Null}">
+                            <Setter TargetName="Label" Property="Margin" Value="0"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Ring" Property="Visibility" Value="Visible"/>

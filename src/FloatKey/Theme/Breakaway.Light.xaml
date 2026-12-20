@@ -17,7 +17,7 @@
     <Color x:Key="FK.Color.Cta">#1F2428</Color>            <!-- cta (graphite on light) -->
     <Color x:Key="FK.Color.OnCta">#F6F7F5</Color>          <!-- on-cta -->
     <Color x:Key="FK.Color.GlyphBody">#1F2428</Color>       <!-- glyph body -->
-    <Color x:Key="FK.Color.GlyphAccent">#4D6B00</Color>       <!-- glyph accent (volt-deep on light) -->
+    <Color x:Key="FK.Color.GlyphAccent">#5F8A00</Color>       <!-- glyph accent = accent -->
     <Color x:Key="FK.Color.Graphite">#1F2428</Color>       <!-- brand-graphite (icon tile) -->
     <Color x:Key="FK.Color.Chalk">#F6F7F5</Color>          <!-- brand-chalk -->
     <Color x:Key="FK.Color.Volt">#B8E62E</Color>           <!-- brand-volt -->
@@ -61,5 +61,10 @@
     <SolidColorBrush x:Key="FK.Brush.AccentText" Color="#4D6B00"/>
     <SolidColorBrush x:Key="FK.Brush.Danger" Color="#B42318"/>
     <SolidColorBrush x:Key="FK.Brush.DangerTint" Color="#FDECEA"/>
+    <SolidColorBrush x:Key="FK.Brush.Accent" Color="#5F8A00"/>         <!-- accent: switch track when on -->
+    <SolidColorBrush x:Key="FK.Brush.SurfaceDeep" Color="#111417"/>    <!-- surface-deep: segmented track -->
+    <SolidColorBrush x:Key="FK.Brush.Success" Color="#1E7A55"/>        <!-- success: toast check -->
     <DropShadowEffect x:Key="FK.Effect.FloatShadow" Color="#1F2428" Opacity="0.16" BlurRadius="40" ShadowDepth="16" Direction="270"/>
+    <!-- shadow-1 (settings cards) -->
+    <DropShadowEffect x:Key="FK.Effect.CardShadow" Color="#1F2428" Opacity="0.08" BlurRadius="2" ShadowDepth="1" Direction="270"/>
 </ResourceDictionary>

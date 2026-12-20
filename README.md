@@ -4,21 +4,28 @@ A floating touch button for Windows tablets that replaces hotkeys. Built for a R
 
 ![FloatKey demo: a tap, swipes with their labels, the half-circle menu and the arrow pad](docs/floatkey-demo.gif)
 
-*Simulated demo of the gestures.*
+*Simulated demo of the gestures. It shows the earlier half-circle menu; the menu is now the ring described below.*
 
 FloatKey docks on an edge of the screen (right by default). It never takes focus, so keys it sends go to the app you are using.
 
 - **Tap** fires one action (default `Win+Tab`).
-- **Swipe** quickly up, down, left or right on the button to fire that direction's action when you let go (default: swipe down sends `Enter`). While you swipe, a small label next to the button names the action. Slide back to the button before letting go to cancel. The direction that points off the screen does nothing.
-- **Swipe and hold** to repeat a key, like holding it on a keyboard: with swipe left set to `Backspace`, swipe left and keep your finger there to keep deleting until you let go or slide back. Repeating starts after your keyboard's repeat delay and runs at its repeat rate (Control Panel > Keyboard). Only Keys actions repeat; Text, Launch app and Show keyboard fire once.
-- **Hold** (about 350 ms) opens a half circle of options away from the edge. You can let go: the menu stays open and the button shows an X. Tap an option to fire it. Tap the X, or anywhere outside the menu, to close it.
-  - **Arrows**, at one end of the half circle: opens the arrow pad (below).
-  - **Settings**, at the other end: opens the settings window. You can hide it in settings.
+- **Swipe** quickly on the button to fire one of three swipe actions when you let go. The three swipes follow the button to any edge: docked right they are up, left (into the screen) and down; docked left, up, right and down; docked at the top, left, down and right; docked at the bottom, left, up and right. Moving the button to another edge keeps what each swipe does (default: the last one, down on the sides, sends `Enter`). While you swipe, a small label next to the button names the action. Slide back to the button before letting go to cancel.
+- **Swipe and hold** to repeat a key, like holding it on a keyboard: with the inward swipe set to `Backspace`, swipe into the screen and keep your finger there to keep deleting until you let go or slide back. Repeating starts after your keyboard's repeat delay and runs at its repeat rate (Control Panel > Keyboard). Only Keys actions repeat; Text, Launch app and Show keyboard fire once.
+- **Hold** (about 350 ms) opens the menu: a half ring of segments around the button, away from the edge. You can let go: the menu stays open and the button shows an X. Tap a segment to fire it. Tap the X, or anywhere outside the menu, to close it. From one end of the ring:
+  - **Arrows** opens the arrow pad (below).
+  - **Numbers** opens the number pad (below).
+  - **Keyboard** shows the Windows touch keyboard, or hides it if it is showing.
+  - Your menu buttons, in order.
+  - **Settings**, at the other end, opens the settings window. You can hide it in settings.
 - **Hold, then drag** to move the button: keep your finger down after the menu appears and drag. The menu closes and the button follows your finger. Let go to drop it on the nearest left, top or right edge.
 
 ### Arrow pad
 
 The arrow pad is a ring of four arrow keys (Up, Right, Down, Left) with an X in the middle, next to the button. Each arrow sends its key when you press it and repeats while you hold it, at your keyboard's repeat rate. The pad stays open while you work: taps outside it go to the app underneath, and the button keeps working (tap, swipes, the menu, moving it). Tap the X in the middle of the pad to close it.
+
+### Number pad
+
+The number pad is a small floating card: 7 8 9, 4 5 6, 1 2 3, then a decimal point, 0 and Backspace, with a wide Enter key underneath. It opens beside the button, on the side facing into the screen, and is kept inside the screen. The digits are the main-row number keys and the point is the period key, so they type the same whether Num Lock is on or off. Each key sends when you press it and repeats while you hold it, at your keyboard's repeat delay and rate. Like the arrow pad, it never takes focus, taps outside it go to the app underneath, and it stays open until you tap its X. Drag it by the handle at its top left to put it somewhere else; it stays there until you close it. Otherwise it follows the button when the button moves. Opening the arrow pad or the number pad closes the other one if they would overlap.
 
 The tray icon has **Settings**, **Open config**, **Reload config** and **Exit**.
 
@@ -26,11 +33,11 @@ FloatKey is written in C# with WPF on .NET 8. It uses a dark (graphite) theme by
 
 ## Settings
 
-Open settings from the half circle, the tray menu, or by running `FloatKey.exe --settings`. If FloatKey is already running, `--settings` opens the running copy's window. Everything is set by touch:
+Open settings from the menu, the tray menu, or by running `FloatKey.exe --settings`. If FloatKey is already running, `--settings` opens the running copy's window. Everything is set by touch, in three tabs:
 
-- **Tap action** and **Swipe actions**: choose Keys, Text, Launch app or Show keyboard. Keys are built from Ctrl / Shift / Alt / Win chips plus a key list; "None" makes a modifier-only combo such as `Ctrl+Win`. Each swipe can be switched off, and **Hold a swipe to repeat it** turns swipe-and-hold repeating on or off.
-- **Menu buttons**: add, remove, reorder and edit up to 8. That's what fits the half circle next to Arrows and Settings.
-- **Behaviour**: placement (Left, Top, Right or Bottom), hold delay, button size, the Settings target, starting FloatKey when you sign in, and **Keep the touch keyboard hidden**.
+- **Gestures**: the tap and the three swipes, each a row showing its keys. Tap a row's arrow to edit it; one row opens at a time. Each action is Keys, Text, Launch app or Show keyboard. Keys are built from Ctrl / Shift / Alt / Win chips plus a key list; "None" makes a modifier-only combo such as `Ctrl+Win`. Each swipe can be switched off. **Show swipes for** names the rows as they would be with the button on another edge, without changing them. **Hold a swipe to repeat it** turns swipe-and-hold repeating on or off.
+- **Menu**: add, remove, reorder and edit up to 8 menu buttons. Drag a row by its handle to reorder it, or open the row and use Move up and Move down.
+- **Behaviour**: placement (Left, Top, Right or Bottom), button size, hold delay, the Settings target, starting FloatKey when you sign in, and **Keep the touch keyboard hidden**.
 
 ### Keeping the touch keyboard hidden
 
@@ -83,16 +90,15 @@ One copy runs per config folder. For side-by-side testing, set `FLOATKEY_CONFIG_
 
 ## Configuration
 
-`%APPDATA%\FloatKey\config.json` is created with defaults on first run. The settings window covers everything, but you can also edit the file and choose **Reload config**. A short notice confirms the reload or shows the error. If the file can't be read, FloatKey uses its defaults and leaves your file alone. Moving the button rewrites only `position`, so other edits in the file are kept. Unknown fields are kept when settings saves, but comments are not.
+`%APPDATA%\FloatKey\config.json` is created with defaults on first run. The settings window covers everything, but you can also edit the file and choose **Reload config**. A short notice confirms the reload or shows the error. If the file can't be read, FloatKey uses its defaults and leaves your file alone. Moving the button rewrites only `position`, so other edits in the file are kept (converting 1.0 swipes rewrites only `swipes`). Unknown fields are kept when settings saves, but comments are not.
 
 ```json
 {
   "tap": { "type": "keys", "keys": "Win+Tab" },
   "swipes": {
-    "up": null,
-    "down": { "type": "keys", "keys": "Enter" },
-    "left": null,
-    "right": null
+    "upOrLeft": null,
+    "inward": null,
+    "downOrRight": { "type": "keys", "keys": "Enter" }
   },
   "slots": [
     { "label": "Copy",  "action": { "type": "keys", "keys": "Ctrl+C" } },
@@ -112,13 +118,13 @@ One copy runs per config folder. For side-by-side testing, set `FLOATKEY_CONFIG_
 | Field | Meaning |
 |---|---|
 | `tap` | Action fired by a tap. |
-| `swipes` | Actions for swipes `up`, `down`, `left`, `right`; `null` means none. The direction toward the docked edge is ignored but kept. |
-| `slots` | Half-circle options, in order from the Arrows end, 1–8. Each has a short `label` and an `action`. |
+| `swipes` | The three swipe actions, relative to the docked edge; `null` means none. `upOrLeft` is up on the left and right edges and left on the top and bottom; `inward` points into the screen; `downOrRight` is down on the sides and right on the top and bottom. A 1.0 config with `up`, `down`, `left` and `right` is converted once, for the edge the button is on, and the file is updated. |
+| `slots` | Menu buttons, in order after Arrows, Numbers and Keyboard, 1–8. Each has a short `label` and an `action`. |
 | `position.edge` | `"right"`, `"left"`, `"top"` or `"bottom"`. Bottom sits just above the taskbar and isn't recommended. |
 | `position.percent` | Where the button's centre sits along its edge, from 0 to 100 of the work area: top to bottom on the sides, left to right on the top and bottom. The older `verticalPercent` name is still read. |
 | `buttonSize` | Button diameter in DIPs (56–160). |
-| `holdDelayMs` | How long to hold before the half circle opens (150–3000). |
-| `showSettingsInMenu` | Show the Settings target in the half circle. |
+| `holdDelayMs` | How long to hold before the menu opens (150–3000). |
+| `showSettingsInMenu` | Show the Settings target at the end of the menu. |
 | `swipeRepeat` | Swipe and hold repeats a `keys` swipe at the keyboard repeat delay and rate. Missing means `true`. |
 | `touchKeyboardRestore` | Written by FloatKey while it keeps the touch keyboard hidden: `{ "previous": 1 }` holds the "Show the touch keyboard" value it replaced, `null` if there was none. Don't edit it; it is removed when the setting is put back. |
 
@@ -144,8 +150,8 @@ Action types:
 - **No network access.** FloatKey makes no network connections and collects no telemetry.
 - **No elevation.** It runs with your normal user rights and installs per user, without admin.
 - **Registry.** FloatKey writes only two per-user values, and only when you turn the matching setting on: `FloatKey` under `HKCU\...\CurrentVersion\Run` (start at sign-in) and `TouchKeyboardTapInvoke` under `HKCU\Software\Microsoft\TabletTip\1.7` (keep the touch keyboard hidden). Programs it starts itself, such as `TabTip.exe`, are started from their full path.
-- **Held keys stop when you let go.** A repeating swipe or arrow stops on release, when you slide back, when the touch or mouse capture is lost, and when the config is reloaded or saved.
-- **No input hooks.** Tapping outside the open menu is caught by an invisible window under the menu (on the button's screen only), not by watching system-wide input. FloatKey's windows never take focus.
+- **Held keys stop when you let go.** A repeating swipe, arrow or number pad key stops on release, when you slide back, when the touch or mouse capture is lost, when its pad is closed, when the config is reloaded or saved, and when FloatKey exits.
+- **No input hooks.** The arrow pad and number pad only see touches on themselves. Tapping outside the open menu is caught by an invisible window under the menu (on the button's screen only), not by watching system-wide input. FloatKey's windows never take focus.
 - **Limits.** A config over 1 MB is rejected, and a `text` action over 10,000 characters isn't sent.
 
 To report a vulnerability, open a private security advisory on the GitHub repository instead of a public issue.
