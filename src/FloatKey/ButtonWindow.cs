@@ -13,8 +13,8 @@ namespace FloatKey;
 
 /// <summary>
 /// The floating, never-activating button. Feeds touch and mouse input to the <see cref="GestureMachine"/>
-/// and carries out what it asks: firing actions, the swipe nudge, hint and hold-to-repeat, the half-circle
-/// menu with its backdrop, and moving the button. Also owns the arrow pad, which stays open on its own.
+/// and carries out what it asks: firing actions, the swipe nudge, hint and hold-to-repeat, the menu ring
+/// with its backdrop, and moving the button. Also owns the arrow pad and the number pad, which stay open on their own.
 /// </summary>
 internal sealed class ButtonWindow : Window, IGestureHost
 {
@@ -31,6 +31,7 @@ internal sealed class ButtonWindow : Window, IGestureHost
     private readonly BackdropWindow _backdrop = new();
     private readonly SwipeHintWindow _hint = new();
     private readonly ArrowPadWindow _pad;
+    private readonly NumPadWindow _numPad;
     private readonly DispatcherTimer _holdTimer;
     /// <summary>Repeats a held keys swipe. It must never outlive the gesture; see StopRepeat's callers.</summary>
     private readonly DispatcherTimer _repeatTimer;
@@ -63,6 +64,7 @@ internal sealed class ButtonWindow : Window, IGestureHost
         _openSettings = openSettings;
         _machine = new GestureMachine(this);
         _pad = new ArrowPadWindow(fire);
+        _numPad = new NumPadWindow(fire);
 
         Title = "FloatKey";
         WindowStyle = WindowStyle.None;
@@ -112,6 +114,7 @@ internal sealed class ButtonWindow : Window, IGestureHost
         _radial.KeyboardTapped += OnKeyboardTapped;
         _backdrop.PointerDown += () => _machine.CloseMenu();
         _pad.CloseRequested += () => _pad.Dismiss();
+        _numPad.CloseRequested += () => _numPad.Dismiss();
 
         TouchDown += OnTouchDown;
         TouchMove += OnTouchMove;
@@ -163,6 +166,7 @@ internal sealed class ButtonWindow : Window, IGestureHost
         _machine.CloseMenu();
         _backdrop.Dismiss(now: true);
         _pad.StopRepeat();
+        _numPad.StopRepeat();
         _config = config;
         if (_machine.Current == GestureMachine.State.Idle) Place();
         else _placeAfterGesture = true;
@@ -190,6 +194,8 @@ internal sealed class ButtonWindow : Window, IGestureHost
         _backdrop.Close();
         _pad.Dismiss();
         _pad.Close();
+        _numPad.Dismiss();
+        _numPad.Close();
         base.OnClosed(e);
     }
 
@@ -270,6 +276,8 @@ internal sealed class ButtonWindow : Window, IGestureHost
         _placedOnce = true;
 
         if (_pad.IsOpen) OpenPad();
+        // The number pad follows the button unless it was dragged somewhere else.
+        if (_numPad.IsOpen && !_numPad.UserMoved) OpenNumPad();
     }
 
     /// <summary>Centre of the button window in screen pixels, its monitor's work area and scale.</summary>
@@ -286,6 +294,13 @@ internal sealed class ButtonWindow : Window, IGestureHost
     {
         var (center, work, scale) = Geometry();
         _pad.Open(OverlayLayout.PlacePad(center, _config.ButtonSize, _config.Position!.Dock, work, scale));
+    }
+
+    /// <summary>Opens the number pad beside the button, or moves it there if it is already open.</summary>
+    private void OpenNumPad()
+    {
+        var (center, work, scale) = Geometry();
+        _numPad.Open(OverlayLayout.PlaceNumPad(center, _config.ButtonSize, _config.Position!.Dock, work, scale), scale);
     }
 
     // ------------------------------------------------------------------ input adapters
@@ -484,14 +499,27 @@ internal sealed class ButtonWindow : Window, IGestureHost
 
     private void OnArrowsTapped()
     {
-        // Already open: the half circle closes and the pad stays where it is.
+        // Already open: the ring closes and the pad stays where it is.
         _machine.CloseMenu();
-        if (!_pad.IsOpen) OpenPad();
+        if (_pad.IsOpen) return;
+        OpenPad();
+        // Both pads open beside the button; one that would sit under the other closes.
+        if (_numPad.IsOpen && OverlayLayout.Overlaps(_numPad.CardRect(Geometry().scale), PadRect())) _numPad.Dismiss();
     }
 
     private void OnNumbersTapped()
     {
+        // Already open: the ring closes and the number pad stays where it is (even if it was dragged away).
         _machine.CloseMenu();
+        if (_numPad.IsOpen) return;
+        OpenNumPad();
+        if (_pad.IsOpen && OverlayLayout.Overlaps(_numPad.CardRect(Geometry().scale), PadRect())) _pad.Dismiss();
+    }
+
+    private RECT PadRect()
+    {
+        GetWindowRect(new System.Windows.Interop.WindowInteropHelper(_pad).Handle, out var r);
+        return r;
     }
 
     /// <summary>The ring's Keyboard target: shows the Windows touch keyboard, or hides it if it is showing.</summary>

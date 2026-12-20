@@ -5,7 +5,7 @@ using static FloatKey.NativeMethods;
 namespace FloatKey;
 
 /// <summary>
-/// Where the arrow pad and the swipe hint go, in screen pixels. Pure arithmetic so it can be checked for
+/// Where the arrow pad, the number pad and the swipe hint go, in screen pixels. Pure arithmetic so it can be checked for
 /// every docked edge without opening a window. The button sits at a screen edge, so neither can be
 /// centred on it: both open on the inward side (or beside it) and are clamped inside the work area.
 /// </summary>
@@ -49,6 +49,67 @@ internal static class OverlayLayout
         int top = Clamp((int)Math.Round(c.Y - size / 2), work.Top, work.Bottom - side);
         return new RECT { Left = left, Top = top, Right = left + side, Bottom = top + side };
     }
+
+    // ---- number pad (DIP)
+
+    /// <summary>Width of the number pad card.</summary>
+    public const double NumPadWidthDip = 220;
+    /// <summary>
+    /// Height of the number pad card: 4 top padding, 44 header, 8, four rows of 52-DIP keys with 8 between, 8,
+    /// the 52-DIP Enter key, 12 bottom padding.
+    /// </summary>
+    public const double NumPadHeightDip = 4 + 44 + 8 + 4 * 52 + 3 * 8 + 8 + 52 + 12;
+    /// <summary>Transparent margin around the card for its shadow (shadow-3).</summary>
+    public const double NumPadShadowDip = 48;
+    /// <summary>
+    /// Gap between the button's face (its configured size) and the card: the card sits 12 DIP outside the
+    /// button window, which is 6 DIP larger than the face on every side.
+    /// </summary>
+    public const double NumPadButtonGapDip = 18;
+
+    /// <summary>
+    /// The number pad card's bounds in pixels: beside the button on the inward side, centred on the button along
+    /// the edge, <see cref="NumPadButtonGapDip"/> from its face, then clamped inside the work area.
+    /// </summary>
+    public static RECT PlaceNumPad(Point buttonCenterPx, double buttonDip, DockEdge edge, RECT work, double scale)
+    {
+        double w = NumPadWidthDip * scale, h = NumPadHeightDip * scale;
+        double near = (buttonDip / 2 + NumPadButtonGapDip) * scale; // button centre to the card's near side
+        double cx = buttonCenterPx.X, cy = buttonCenterPx.Y;
+        double left = edge switch
+        {
+            DockEdge.Left => cx + near,
+            DockEdge.Right => cx - near - w,
+            _ => cx - w / 2,
+        };
+        double top = edge switch
+        {
+            DockEdge.Top => cy + near,
+            DockEdge.Bottom => cy - near - h,
+            _ => cy - h / 2,
+        };
+        return ClampCard(left, top, w, h, work);
+    }
+
+    /// <summary>A card of <paramref name="w"/> x <paramref name="h"/> pixels at (left, top), moved inside the work area.</summary>
+    public static RECT ClampCard(double left, double top, double w, double h, RECT work)
+    {
+        int iw = (int)Math.Ceiling(w), ih = (int)Math.Ceiling(h);
+        int l = Clamp((int)Math.Round(left), work.Left, work.Right - iw);
+        int t = Clamp((int)Math.Round(top), work.Top, work.Bottom - ih);
+        return new RECT { Left = l, Top = t, Right = l + iw, Bottom = t + ih };
+    }
+
+    /// <summary>The number pad window around a card: the card plus the transparent shadow margin on every side.</summary>
+    public static RECT NumPadWindowFor(RECT cardPx, double scale)
+    {
+        int m = (int)Math.Ceiling(NumPadShadowDip * scale);
+        return new RECT { Left = cardPx.Left - m, Top = cardPx.Top - m, Right = cardPx.Right + m, Bottom = cardPx.Bottom + m };
+    }
+
+    /// <summary>True when two screen rectangles overlap.</summary>
+    public static bool Overlaps(RECT a, RECT b) =>
+        a.Left < b.Right && b.Left < a.Right && a.Top < b.Bottom && b.Top < a.Bottom;
 
     // ---- swipe hint
 
