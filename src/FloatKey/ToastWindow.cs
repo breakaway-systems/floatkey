@@ -10,15 +10,26 @@ using static FloatKey.NativeMethods;
 namespace FloatKey;
 
 /// <summary>
-/// A short confirmation ("Config reloaded") shown near the bottom of the screen the button is on.
-/// Never takes focus and is click-through, so it can't get in the way of the app being used.
+/// A short notice near the bottom of the screen the button is on. Confirmations ("Settings saved.") use the
+/// Breakaway toast (inverted surface, success check); errors use the danger banner, with the part of the
+/// message before the first ": " as its title. Never takes focus and is click-through, so it can't get in the
+/// way of the app being used.
 /// </summary>
 internal sealed class ToastWindow : Window
 {
-    private const double PadDip = 48; // room for shadow-3
-    private readonly TextBlock _text = new() { TextWrapping = TextWrapping.Wrap, MaxWidth = 360, VerticalAlignment = VerticalAlignment.Center };
-    private readonly ContentControl _icon = new() { Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
-    private readonly Border _card;
+    private const double PadDip = 48;        // room for shadow-3
+    private const double BannerWidthDip = 400;
+
+    private readonly Border _toast;
+    private readonly ContentControl _toastIcon = new() { Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _toastText = new() { TextWrapping = TextWrapping.Wrap, MaxWidth = 360, VerticalAlignment = VerticalAlignment.Center };
+
+    private readonly Border _banner;
+    private readonly ContentControl _bannerIcon = new() { Margin = new Thickness(0, 1, 12, 0), VerticalAlignment = VerticalAlignment.Top };
+    private readonly TextBlock _bannerTitle = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _bannerText = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
+
+    private readonly Grid _host = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(2.5) };
     private readonly IntPtr _hwnd;
 
@@ -36,29 +47,46 @@ internal sealed class ToastWindow : Window
         IsHitTestVisible = false;
         SizeToContent = SizeToContent.WidthAndHeight;
 
-        _text.SetResourceReference(TextBlock.FontFamilyProperty, "FK.Font.Family");
-        _text.SetResourceReference(TextBlock.FontSizeProperty, "FK.Font.BodySize");
-        _text.SetResourceReference(TextBlock.ForegroundProperty, "FK.Brush.Ink");
+        // Toast: border-strong fill, surface text (14 / 500), radius-sm, shadow-3.
+        StyleText(_toastText, "FK.Font.SmallSize", "FK.Brush.Surface", FontWeights.Medium);
+        var toastRow = new StackPanel { Orientation = Orientation.Horizontal };
+        toastRow.Children.Add(_toastIcon);
+        toastRow.Children.Add(_toastText);
+        _toast = new Border { Padding = new Thickness(16, 10, 16, 10), Child = toastRow };
+        _toast.SetResourceReference(Border.CornerRadiusProperty, "FK.Radius.Sm");
+        _toast.SetResourceReference(Border.BackgroundProperty, "FK.Brush.BorderStrong");
+        _toast.SetResourceReference(EffectProperty, "FK.Effect.FloatShadow");
 
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(_icon);
-        row.Children.Add(_text);
+        // Banner (danger): danger-tint fill, radius-sm, danger icon and title, ink body.
+        StyleText(_bannerTitle, "FK.Font.SmallSize", "FK.Brush.Danger", FontWeights.SemiBold);
+        StyleText(_bannerText, "FK.Font.SmallSize", "FK.Brush.Ink", FontWeights.Normal);
+        var bannerBody = new StackPanel();
+        bannerBody.Children.Add(_bannerTitle);
+        bannerBody.Children.Add(_bannerText);
+        var bannerRow = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(_bannerIcon, Dock.Left);
+        bannerRow.Children.Add(_bannerIcon);
+        bannerRow.Children.Add(bannerBody);
+        _banner = new Border { Padding = new Thickness(16, 14, 16, 14), Width = BannerWidthDip, Child = bannerRow };
+        _banner.SetResourceReference(Border.CornerRadiusProperty, "FK.Radius.Sm");
+        _banner.SetResourceReference(Border.BackgroundProperty, "FK.Brush.DangerTint");
+        _banner.SetResourceReference(EffectProperty, "FK.Effect.FloatShadow");
 
-        _card = new Border
-        {
-            BorderThickness = new Thickness(1),
-            Padding = new Thickness(20, 14, 24, 14),
-            Margin = new Thickness(PadDip),
-            Child = row,
-        };
-        _card.SetResourceReference(Border.CornerRadiusProperty, "FK.Radius.Md"); // radius-md
-        _card.SetResourceReference(Border.BackgroundProperty, "FK.Brush.SurfaceRaised");
-        _card.SetResourceReference(Border.BorderBrushProperty, "FK.Brush.Border");
-        _card.SetResourceReference(EffectProperty, "FK.Effect.FloatShadow");
-        Content = _card;
+        _host.Margin = new Thickness(PadDip);
+        _host.Children.Add(_toast);
+        _host.Children.Add(_banner);
+        Content = _host;
 
         _timer.Tick += (_, _) => { _timer.Stop(); Hide(); };
         _hwnd = new WindowInteropHelper(this).EnsureHandle();
+    }
+
+    private static void StyleText(TextBlock t, string sizeKey, string brushKey, FontWeight weight)
+    {
+        t.FontWeight = weight;
+        t.SetResourceReference(TextBlock.FontFamilyProperty, "FK.Font.Family");
+        t.SetResourceReference(TextBlock.FontSizeProperty, sizeKey);
+        t.SetResourceReference(TextBlock.ForegroundProperty, brushKey);
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -67,13 +95,35 @@ internal sealed class ToastWindow : Window
         ApplyOverlayStyles(new WindowInteropHelper(this).Handle, clickThrough: true);
     }
 
+    /// <summary>Splits "Could not open config: The file is in use." into a banner title and body.</summary>
+    public static (string title, string? body) SplitError(string message)
+    {
+        int i = message.IndexOf(": ", StringComparison.Ordinal);
+        if (i <= 0 || i > 80) return (message, null);
+        string body = message[(i + 2)..].Trim();
+        return body.Length == 0 ? (message[..i], null) : (message[..i], body);
+    }
+
     /// <summary>Shows <paramref name="message"/> on the monitor that holds <paramref name="anchor"/>.</summary>
     public void ShowMessage(string message, bool isError, IntPtr anchor)
     {
-        _text.Text = message;
-        _icon.Content = isError
-            ? Theme.Icon("FK.Icon.Alert", "FK.Brush.Danger")
-            : Theme.Icon("FK.Icon.Check", "FK.Brush.AccentText");
+        if (isError)
+        {
+            var (title, body) = SplitError(message);
+            _bannerTitle.Text = title;
+            _bannerText.Text = body ?? "";
+            _bannerText.Visibility = body == null ? Visibility.Collapsed : Visibility.Visible;
+            _bannerIcon.Content = Theme.Icon("FK.Icon.Alert", "FK.Brush.Danger", 20);
+            _banner.Visibility = Visibility.Visible;
+            _toast.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            _toastText.Text = message;
+            _toastIcon.Content = Theme.Icon("FK.Icon.Check", "FK.Brush.Success", 20);
+            _toast.Visibility = Visibility.Visible;
+            _banner.Visibility = Visibility.Collapsed;
+        }
 
         if (!IsVisible) Show();
         UpdateLayout();
@@ -89,7 +139,7 @@ internal sealed class ToastWindow : Window
         // The transparent shadow padding may hang below the work area; the card itself sits 24 DIP above it.
         SetWindowPos(_hwnd, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
 
-        _card.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, Theme.Motion("FK.Motion.Fast")) { EasingFunction = Theme.Ease });
+        _host.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, Theme.Motion("FK.Motion.Fast")) { EasingFunction = Theme.Ease });
         _timer.Stop();
         _timer.Interval = TimeSpan.FromSeconds(isError ? 5 : 2.5);
         _timer.Start();

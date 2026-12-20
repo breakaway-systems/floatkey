@@ -12,51 +12,60 @@ using static FloatKey.NativeMethods;
 namespace FloatKey;
 
 /// <summary>
-/// The half-circle menu. It stays open after the hold that revealed it, and each target is chosen with its
-/// own tap. The window never activates. Only the targets are hit-testable: the rest of the window is fully
-/// transparent, so a tap between them falls through to the backdrop underneath, which closes the menu.
-/// Positions run along the arc: the arrow button first, then the slots, then the optional settings gear.
+/// The menu ring: a half ring of segments around the button, opening away from the docked edge, in the same
+/// style as the arrow pad. From one end: Arrows, Numbers, Keyboard, the menu buttons in order, then the optional
+/// Settings target. It stays open after the hold that revealed it, and each segment is chosen with its own tap.
+/// The window never activates. Only the segments are drawn: the gaps and the rest of the window are fully
+/// transparent, so a tap there falls through to the backdrop underneath, which closes the menu.
 /// </summary>
 internal sealed class RadialWindow : Window
 {
-    public const double SlotDiameterDip = 64;   // finger-sized; must stay >= 56
-    private const double SlotGapDip = 10;
-    private const double PadDip = 20;           // room for the slot shadow (shadow-2)
+    /// <summary>Radial thickness of a segment (finger-sized; must stay >= 56).</summary>
+    public const double ThicknessDip = 64;
+    /// <summary>Gap between neighbouring segments.</summary>
+    public const double GapDip = 8;
+    /// <summary>Arc length per segment along the middle of the ring, used to size the ring.</summary>
+    public const double ArcPerSegmentDip = 72;
+    /// <summary>Smallest ring radius (button centre to the middle of the ring).</summary>
+    public const double MinRadiusDip = 120;
+    /// <summary>Room around the ring for the segment shadow (shadow-2).</summary>
+    private const double MarginDip = 16;
+    /// <summary>Clear space between the button face and the inner edge of the ring.</summary>
+    private const double ButtonClearDip = 8;
 
-    private sealed class SlotVisual
+    public enum TargetKind { Arrows, Numbers, Keyboard, Slot, Settings }
+
+    private sealed class Segment
     {
-        public required Grid Root;
-        public required Ellipse Face;
+        public required TargetKind Kind;
+        public int SlotIndex = -1;
+        public required Path Edge;
+        public required Path Fill;
         public required TextBlock Label;
         public Path? Icon;
+        public required TranslateTransform Offset;
+        public double Mid;
     }
 
     private readonly Canvas _canvas = new();
-    private readonly List<SlotVisual> _slots = new();
+    private readonly List<Segment> _segments = new();
     private readonly IntPtr _hwnd;
 
-    private Vector[] _dirs = Array.Empty<Vector>();
-    private Point _centerPx;
-    private double _scale = 1, _radiusDip, _half;
-    private int _slotCount;
-    private int _gearIndex = -1;
+    private double _radius, _half, _a0, _dir, _step;
 
-    // The press in progress on a target: which one, and whether the pointer is still over it.
+    // The press in progress on a segment: which one, and whether the pointer is still over it.
     private int _pressed = -1;
     private int? _touchId;
     private bool _mouseActive;
 
-    /// <summary>A configured slot was tapped (its index in the config's slot list).</summary>
+    /// <summary>A configured menu button was tapped (its index in the config's slot list).</summary>
     public event Action<int>? SlotTapped;
-    /// <summary>The settings gear was tapped.</summary>
-    public event Action? GearTapped;
-    /// <summary>The arrow button was tapped.</summary>
+    public event Action? SettingsTapped;
     public event Action? ArrowsTapped;
+    public event Action? NumbersTapped;
+    public event Action? KeyboardTapped;
 
     public bool IsOpen { get; private set; }
-
-    /// <summary>Position of the arrow button: always the first, at the upper (or left) end of the arc.</summary>
-    private const int ArrowsIndex = 0;
 
     public RadialWindow()
     {
@@ -97,69 +106,52 @@ internal sealed class RadialWindow : Window
         HwndSource.FromHwnd(hwnd)?.AddHook(NoActivateHook);
     }
 
-    /// <summary>Radius (centre to slot centre) that fits <paramref name="n"/> positions on a half circle.</summary>
-    private static double RadiusFor(int n, double buttonDip)
-    {
-        double clearButton = buttonDip / 2 + SlotDiameterDip / 2 + SlotGapDip;
-        if (n < 2) return clearButton;
-        double chord = SlotDiameterDip + SlotGapDip;
-        double fit = chord / (2 * Math.Sin(Math.PI / (2 * (n - 1))));
-        return Math.Max(clearButton, fit);
-    }
+    /// <summary>Ring radius (button centre to the middle of the ring) for <paramref name="n"/> segments.</summary>
+    public static double RadiusFor(int n, double buttonDip) =>
+        Math.Max(Math.Max(MinRadiusDip, Math.Round(ArcPerSegmentDip * n / Math.PI)),
+                 buttonDip / 2 + ButtonClearDip + ThicknessDip / 2);
 
-    /// <summary>
-    /// Opens the half circle away from <paramref name="edge"/>. Positions run from one end of the arc to
-    /// the other: the arrow button first (top end for left/right docks, left end for top/bottom docks),
-    /// then the slots in order, then the settings gear at the far end.
-    /// </summary>
-    public void Open(IReadOnlyList<SlotConfig?> slots, bool showGear, Point buttonCenterPx, DockEdge edge,
+    /// <summary>Angle (radians, screen coordinates) where the ring starts, and the direction it sweeps (+1 or -1).</summary>
+    public static (double start, double dir) Sweep(DockEdge edge) => edge switch
+    {
+        DockEdge.Left => (1.5 * Math.PI, 1),     // from the top, through the right, to the bottom
+        DockEdge.Top => (Math.PI, -1),           // from the left, through the bottom, to the right
+        DockEdge.Bottom => (Math.PI, 1),         // from the left, through the top, to the right
+        _ => (1.5 * Math.PI, -1),                // right: from the top, through the left, to the bottom
+    };
+
+    /// <summary>Opens the ring around the button, away from <paramref name="edge"/>.</summary>
+    public void Open(IReadOnlyList<SlotConfig?> slots, bool showSettings, Point buttonCenterPx, DockEdge edge,
                      RECT work, double scale, double buttonDip)
     {
         EndPress();
-        _slotCount = slots.Count;
-        int n = 1 + slots.Count + (showGear ? 1 : 0);
-        _gearIndex = showGear ? n - 1 : -1;
-
-        _scale = scale;
-        _radiusDip = RadiusFor(n, buttonDip);
-        _half = _radiusDip + SlotDiameterDip / 2 + PadDip; // DIP from centre to window edge
-        double halfPx = _half * scale;
-
-        // "Out" points away from the docked edge; the arc starts at "start" and sweeps through "out".
-        Vector outDir = edge switch
+        var items = new List<(TargetKind kind, int slot, string label)>
         {
-            DockEdge.Left => new Vector(1, 0),
-            DockEdge.Top => new Vector(0, 1),
-            DockEdge.Bottom => new Vector(0, -1),
-            _ => new Vector(-1, 0),
+            (TargetKind.Arrows, -1, "Arrows"), (TargetKind.Numbers, -1, "Numbers"), (TargetKind.Keyboard, -1, "Keyboard"),
         };
-        Vector start = edge is DockEdge.Left or DockEdge.Right ? new Vector(0, -1) : new Vector(-1, 0);
-        _dirs = new Vector[n];
-        for (int i = 0; i < n; i++)
-        {
-            double t = n > 1 ? (double)i / (n - 1) : 0.5;
-            _dirs[i] = start * Math.Cos(Math.PI * t) + outDir * Math.Sin(Math.PI * t);
-        }
+        for (int i = 0; i < slots.Count; i++) items.Add((TargetKind.Slot, i, slots[i]?.Label ?? ""));
+        if (showSettings) items.Add((TargetKind.Settings, -1, "Settings"));
+        int n = items.Count;
 
-        // Keep every slot inside the work area: slide the fan centre along each axis if needed
-        // (near a corner the fan shifts away from the button rather than spilling off-screen).
-        double slotR = (SlotDiameterDip / 2 + 4) * scale;
-        double minX = double.MaxValue, maxX = double.MinValue, minY = double.MaxValue, maxY = double.MinValue;
-        foreach (var d in _dirs)
-        {
-            minX = Math.Min(minX, d.X); maxX = Math.Max(maxX, d.X);
-            minY = Math.Min(minY, d.Y); maxY = Math.Max(maxY, d.Y);
-        }
-        double r = _radiusDip * scale;
-        double cx = ClampAxis(buttonCenterPx.X, minX * r - slotR, maxX * r + slotR, work.Left, work.Right);
-        double cy = ClampAxis(buttonCenterPx.Y, minY * r - slotR, maxY * r + slotR, work.Top, work.Bottom);
-        _centerPx = new Point(cx, cy);
+        _radius = RadiusFor(n, buttonDip);
+        double outer = _radius + ThicknessDip / 2;
+        _half = outer + MarginDip;
+        (_a0, _dir) = Sweep(edge);
+        _step = Math.PI / n;
 
-        BuildSlots(slots, showGear);
+        // Keep the whole ring inside the work area: slide its centre along each axis if needed
+        // (near a corner the ring shifts away from the button rather than spilling off-screen).
+        var (minX, maxX, minY, maxY) = Extent(_radius, _a0, _dir);
+        double pad = 4 * scale;
+        double cx = ClampAxis(buttonCenterPx.X, minX * scale - pad, maxX * scale + pad, work.Left, work.Right);
+        double cy = ClampAxis(buttonCenterPx.Y, minY * scale - pad, maxY * scale + pad, work.Top, work.Bottom);
 
+        Build(items);
+
+        double halfPx = _half * scale;
         int sizePx = (int)Math.Ceiling(2 * halfPx);
-        int left = (int)Math.Round(_centerPx.X - halfPx);
-        int top = (int)Math.Round(_centerPx.Y - halfPx);
+        int left = (int)Math.Round(cx - halfPx);
+        int top = (int)Math.Round(cy - halfPx);
         SetWindowPos(_hwnd, HWND_TOPMOST, left, top, sizePx, sizePx, SWP_NOACTIVATE);
         Width = Height = 2 * _half;
 
@@ -170,8 +162,24 @@ internal sealed class RadialWindow : Window
         AnimateIn();
     }
 
+    /// <summary>The half ring's extent around its centre, in DIP.</summary>
+    public static (double minX, double maxX, double minY, double maxY) Extent(double radius, double a0, double dir)
+    {
+        double minX = 0, maxX = 0, minY = 0, maxY = 0;
+        for (int k = 0; k <= 48; k++)
+        {
+            double a = a0 + dir * Math.PI * k / 48;
+            foreach (double r in new[] { radius - ThicknessDip / 2, radius + ThicknessDip / 2 })
+            {
+                minX = Math.Min(minX, r * Math.Cos(a)); maxX = Math.Max(maxX, r * Math.Cos(a));
+                minY = Math.Min(minY, r * Math.Sin(a)); maxY = Math.Max(maxY, r * Math.Sin(a));
+            }
+        }
+        return (minX, maxX, minY, maxY);
+    }
+
     /// <summary>Clamps a centre coordinate so [c + lo, c + hi] stays inside [min, max] when it can.</summary>
-    private static double ClampAxis(double c, double lo, double hi, double min, double max)
+    public static double ClampAxis(double c, double lo, double hi, double min, double max)
     {
         if (hi - lo > max - min) return c; // can't fit; leave it centred on the button
         if (c + lo < min) c = min - lo;
@@ -179,46 +187,93 @@ internal sealed class RadialWindow : Window
         return c;
     }
 
-    private void BuildSlots(IReadOnlyList<SlotConfig?> slots, bool showGear)
+    /// <summary>
+    /// The outline of segment <paramref name="i"/>, inset by the corner radius so that stroking it with twice that
+    /// width (round joins) gives rounded corners: outer arc, inner arc, straight ends parallel to the gap.
+    /// </summary>
+    public static Geometry SegmentGeometry(Point c, double radius, double a0, double dir, double step, int i, double cornerRadius)
+    {
+        double e0 = a0 + dir * step * i, e1 = a0 + dir * step * (i + 1);
+        double lo = Math.Min(e0, e1), hi = Math.Max(e0, e1);
+        double ri = radius - ThicknessDip / 2 + cornerRadius, ro = radius + ThicknessDip / 2 - cornerRadius;
+        double d = GapDip / 2 + cornerRadius;
+        double so = Math.Asin(d / ro), si = Math.Asin(d / ri);
+        Point P(double r, double a) => new(c.X + r * Math.Cos(a), c.Y + r * Math.Sin(a));
+        var fig = new PathFigure { StartPoint = P(ro, lo + so), IsClosed = true, IsFilled = true };
+        fig.Segments.Add(new ArcSegment(P(ro, hi - so), new Size(ro, ro), 0, false, SweepDirection.Clockwise, true));
+        fig.Segments.Add(new LineSegment(P(ri, hi - si), true));
+        fig.Segments.Add(new ArcSegment(P(ri, lo + si), new Size(ri, ri), 0, false, SweepDirection.Counterclockwise, true));
+        var g = new PathGeometry(new[] { fig });
+        g.Freeze();
+        return g;
+    }
+
+    private void Build(List<(TargetKind kind, int slot, string label)> items)
     {
         _canvas.Children.Clear();
-        _slots.Clear();
+        _segments.Clear();
         _canvas.Width = _canvas.Height = 2 * _half;
+        var c = new Point(_half, _half);
+        double rr = Theme.Get<double>("FK.Radius.XsValue");
 
-        for (int i = 0; i < _dirs.Length; i++)
+        for (int i = 0; i < items.Count; i++)
         {
-            SlotVisual visual;
-            if (i == ArrowsIndex) visual = CreateTool(Theme.Get<Geometry>("FK.Icon.Move"), "Arrows");
-            else if (i == _gearIndex) visual = CreateTool(Theme.GearGeometry, "Settings");
-            else visual = CreateSlot(slots[i - 1]?.Label ?? "");
-            Canvas.SetLeft(visual.Root, _half + _dirs[i].X * _radiusDip - SlotDiameterDip / 2);
-            Canvas.SetTop(visual.Root, _half + _dirs[i].Y * _radiusDip - SlotDiameterDip / 2);
-            _canvas.Children.Add(visual.Root);
-            _slots.Add(visual);
+            var (kind, slot, label) = items[i];
+            var geometry = SegmentGeometry(c, _radius, _a0, _dir, _step, i, rr);
+            // Edge underneath (1px wider on each side), fill on top: a 1px border around rounded corners.
+            var edge = new Path { Data = geometry, StrokeThickness = 2 * rr + 2, StrokeLineJoin = PenLineJoin.Round };
+            var fill = new Path { Data = geometry, StrokeThickness = 2 * rr, StrokeLineJoin = PenLineJoin.Round };
+
+            double e0 = _a0 + _dir * _step * i, e1 = _a0 + _dir * _step * (i + 1), mid = (e0 + e1) / 2;
+            var content = new StackPanel { Width = 64, Height = 44, IsHitTestVisible = false };
+            Path? icon = null;
+            TextBlock text;
+            if (kind == TargetKind.Slot)
+            {
+                text = MakeLabel(label, "FK.Font.LabelSize");
+                text.MaxWidth = 52;
+                text.Margin = new Thickness(0, 12, 0, 0);
+                content.Children.Add(text);
+            }
+            else
+            {
+                string iconKey = kind switch
+                {
+                    TargetKind.Arrows => "FK.Icon.Move",
+                    TargetKind.Numbers => "FK.Icon.Numbers",
+                    TargetKind.Keyboard => "FK.Icon.Keyboard",
+                    _ => "FK.Icon.Gear",
+                };
+                icon = Theme.Icon(iconKey, "FK.Brush.SlotText", 20);
+                icon.HorizontalAlignment = HorizontalAlignment.Center;
+                icon.Margin = new Thickness(0, 3, 0, 0);
+                text = MakeLabel(label, "FK.Font.CaptionSize");
+                text.Margin = new Thickness(0, 2, 0, 0);
+                content.Children.Add(icon);
+                content.Children.Add(text);
+            }
+            Canvas.SetLeft(content, c.X + _radius * Math.Cos(mid) - 32);
+            Canvas.SetTop(content, c.Y + _radius * Math.Sin(mid) - 22);
+
+            // One drop shadow per segment shape (shadow-2's first layer), not on the text.
+            var shape = new Grid();
+            shape.SetResourceReference(EffectProperty, "FK.Effect.SlotShadow");
+            shape.Children.Add(edge);
+            shape.Children.Add(fill);
+            var offset = new TranslateTransform();
+            var layer = new Canvas { Width = 2 * _half, Height = 2 * _half, RenderTransform = offset };
+            layer.Children.Add(shape);
+            layer.Children.Add(content);
+            System.Windows.Automation.AutomationProperties.SetName(layer, label);
+            _canvas.Children.Add(layer);
+
+            var seg = new Segment
+            {
+                Kind = kind, SlotIndex = slot, Edge = edge, Fill = fill, Label = text, Icon = icon, Offset = offset, Mid = mid,
+            };
+            _segments.Add(seg);
+            Paint(seg, false);
         }
-    }
-
-    private static SlotVisual CreateSlot(string text)
-    {
-        var label = MakeLabel(text, "FK.Font.LabelSize");
-        var root = MakeRoot(out var face);
-        root.Children.Add(label);
-        return new SlotVisual { Root = root, Face = face, Label = label };
-    }
-
-    /// <summary>A fixed tool target (arrow button, settings gear): icon plus a word, styled like a slot.</summary>
-    private static SlotVisual CreateTool(Geometry iconGeometry, string text)
-    {
-        var icon = Theme.Icon(iconGeometry, "FK.Brush.SlotText", 20);
-        icon.HorizontalAlignment = HorizontalAlignment.Center;
-        var label = MakeLabel(text, "FK.Font.CaptionSize");
-        label.Margin = new Thickness(0, 2, 0, 0);
-        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-        stack.Children.Add(icon);
-        stack.Children.Add(label);
-        var root = MakeRoot(out var face);
-        root.Children.Add(stack);
-        return new SlotVisual { Root = root, Face = face, Label = label, Icon = icon };
     }
 
     private static TextBlock MakeLabel(string text, string sizeKey)
@@ -230,8 +285,6 @@ internal sealed class RadialWindow : Window
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = TextWrapping.NoWrap,
             HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            MaxWidth = SlotDiameterDip - 10,
             IsHitTestVisible = false,
         };
         label.SetResourceReference(TextBlock.FontFamilyProperty, "FK.Font.Family");
@@ -241,41 +294,25 @@ internal sealed class RadialWindow : Window
         return label;
     }
 
-    private static Grid MakeRoot(out Ellipse face)
-    {
-        face = new Ellipse();
-        face.SetResourceReference(Shape.FillProperty, "FK.Brush.SlotSurface");
-        face.SetResourceReference(Shape.StrokeProperty, "FK.Brush.SlotBorder");
-        face.SetResourceReference(Shape.StrokeThicknessProperty, "FK.Border.Thickness");
-        var root = new Grid
-        {
-            Width = SlotDiameterDip,
-            Height = SlotDiameterDip,
-            RenderTransformOrigin = new Point(0.5, 0.5),
-            RenderTransform = new TransformGroup
-            {
-                Children = { new ScaleTransform(1, 1), new TranslateTransform() },
-            },
-        };
-        root.SetResourceReference(EffectProperty, "FK.Effect.SlotShadow");
-        root.Children.Add(face);
-        return root;
-    }
-
     // ------------------------------------------------------------------ taps
 
-    /// <summary>The target under a point in window DIP, or -1. Circles are slightly enlarged for fingers.</summary>
-    private int TargetAt(Point local)
+    /// <summary>
+    /// The segment under a point (relative to the ring centre, DIP), or -1: anywhere within the ring's thickness
+    /// (a little more for fingers), by angle. Gaps are transparent, so taps there never reach this window.
+    /// </summary>
+    public static int SegmentAt(Vector fromCenter, double radius, double a0, double dir, int n)
     {
-        if (!IsOpen) return -1;
-        var c = new Point(_half, _half);
-        for (int i = 0; i < _dirs.Length; i++)
-        {
-            var slotCenter = c + _dirs[i] * _radiusDip;
-            if ((local - slotCenter).Length <= SlotDiameterDip / 2 * 1.1) return i;
-        }
-        return -1;
+        double r = fromCenter.Length;
+        if (n <= 0 || r < radius - ThicknessDip / 2 - 4 || r > radius + ThicknessDip / 2 + 10) return -1;
+        double t = (Math.Atan2(fromCenter.Y, fromCenter.X) - a0) * dir;
+        t %= 2 * Math.PI;
+        if (t < 0) t += 2 * Math.PI;
+        int i = (int)Math.Floor(t / (Math.PI / n));
+        return i >= 0 && i < n ? i : -1;
     }
+
+    private int TargetAt(Point local) =>
+        IsOpen ? SegmentAt(local - new Point(_half, _half), _radius, _a0, _dir, _segments.Count) : -1;
 
     private static bool IsTouchPromotedMouse(MouseEventArgs e) =>
         e.StylusDevice != null && e.StylusDevice.TabletDevice?.Type == TabletDeviceType.Touch;
@@ -294,7 +331,7 @@ internal sealed class RadialWindow : Window
     {
         if (_touchId != e.TouchDevice.Id) return;
         e.Handled = true;
-        StyleSlot(_pressed, TargetAt(e.GetTouchPoint(this).Position) == _pressed);
+        PaintAt(_pressed, TargetAt(e.GetTouchPoint(this).Position) == _pressed);
     }
 
     private void OnTouchUp(object? sender, TouchEventArgs e)
@@ -327,7 +364,7 @@ internal sealed class RadialWindow : Window
     private void OnMouseMove(object? sender, MouseEventArgs e)
     {
         if (!_mouseActive || IsTouchPromotedMouse(e)) return;
-        StyleSlot(_pressed, TargetAt(e.GetPosition(this)) == _pressed);
+        PaintAt(_pressed, TargetAt(e.GetPosition(this)) == _pressed);
     }
 
     private void OnMouseUp(object? sender, MouseButtonEventArgs e)
@@ -350,31 +387,33 @@ internal sealed class RadialWindow : Window
     private void Press(int index)
     {
         _pressed = index;
-        StyleSlot(index, true);
+        PaintAt(index, true);
     }
 
-    /// <summary>Fires the pressed target if the pointer was released over it.</summary>
+    /// <summary>Fires the pressed segment if the pointer was released over it.</summary>
     private void Release(int over)
     {
         int pressed = _pressed;
         EndPress();
-        if (pressed < 0 || over != pressed) return;
+        if (pressed < 0 || over != pressed || pressed >= _segments.Count) return;
+        var seg = _segments[pressed];
         // Raise after the input has been handled and capture released.
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
         {
-            if (pressed == ArrowsIndex) ArrowsTapped?.Invoke();
-            else if (pressed == _gearIndex) GearTapped?.Invoke();
-            else
+            switch (seg.Kind)
             {
-                int slot = pressed - 1;
-                if (slot >= 0 && slot < _slotCount) SlotTapped?.Invoke(slot);
+                case TargetKind.Arrows: ArrowsTapped?.Invoke(); break;
+                case TargetKind.Numbers: NumbersTapped?.Invoke(); break;
+                case TargetKind.Keyboard: KeyboardTapped?.Invoke(); break;
+                case TargetKind.Settings: SettingsTapped?.Invoke(); break;
+                default: SlotTapped?.Invoke(seg.SlotIndex); break;
             }
         }));
     }
 
     private void EndPress()
     {
-        if (_pressed >= 0) StyleSlot(_pressed, false);
+        if (_pressed >= 0) PaintAt(_pressed, false);
         _pressed = -1;
         if (_touchId != null)
         {
@@ -388,21 +427,28 @@ internal sealed class RadialWindow : Window
         }
     }
 
-    private void StyleSlot(int index, bool on)
+    private void PaintAt(int index, bool on)
     {
-        if (index < 0 || index >= _slots.Count) return;
-        var slot = _slots[index];
-        slot.Face.SetResourceReference(Shape.FillProperty, on ? "FK.Brush.SlotHighlight" : "FK.Brush.SlotSurface");
-        slot.Face.SetResourceReference(Shape.StrokeProperty, on ? "FK.Brush.SlotHighlightBorder" : "FK.Brush.SlotBorder");
-        string text = on ? "FK.Brush.SlotHighlightText" : "FK.Brush.SlotText";
-        slot.Label.SetResourceReference(TextBlock.ForegroundProperty, text);
-        slot.Icon?.SetResourceReference(Shape.StrokeProperty, text);
+        if (index >= 0 && index < _segments.Count) Paint(_segments[index], on);
+    }
 
-        double target = on ? Theme.Get<double>("FK.Slot.HighlightScale") : 1.0;
-        var anim = new DoubleAnimation(target, Theme.Motion("FK.Motion.Fast")) { EasingFunction = Theme.Ease };
-        var st = (ScaleTransform)((TransformGroup)slot.Root.RenderTransform).Children[0];
-        st.BeginAnimation(ScaleTransform.ScaleXProperty, anim);
-        st.BeginAnimation(ScaleTransform.ScaleYProperty, anim);
+    /// <summary>Pressed: cta fill and edge, on-cta ink, and the segment slides a few DIP outward.</summary>
+    private static void Paint(Segment seg, bool on)
+    {
+        string edge = on ? "FK.Brush.SlotHighlightBorder" : "FK.Brush.SlotBorder";
+        string fill = on ? "FK.Brush.SlotHighlight" : "FK.Brush.SlotSurface";
+        seg.Edge.SetResourceReference(Shape.FillProperty, edge);
+        seg.Edge.SetResourceReference(Shape.StrokeProperty, edge);
+        seg.Fill.SetResourceReference(Shape.FillProperty, fill);
+        seg.Fill.SetResourceReference(Shape.StrokeProperty, fill);
+        string text = on ? "FK.Brush.SlotHighlightText" : "FK.Brush.SlotText";
+        seg.Label.SetResourceReference(TextBlock.ForegroundProperty, text);
+        seg.Icon?.SetResourceReference(Shape.StrokeProperty, text);
+
+        double d = on ? Theme.Get<double>("FK.Slot.PressedOffset") : 0;
+        var duration = Theme.Motion("FK.Motion.Fast");
+        seg.Offset.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(d * Math.Cos(seg.Mid), duration) { EasingFunction = Theme.Ease });
+        seg.Offset.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(d * Math.Sin(seg.Mid), duration) { EasingFunction = Theme.Ease });
     }
 
     private void AnimateIn()
@@ -410,13 +456,12 @@ internal sealed class RadialWindow : Window
         var duration = Theme.Motion("FK.Motion.Open");
         var ease = Theme.Ease;
         _canvas.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, duration) { EasingFunction = ease });
-        for (int i = 0; i < _slots.Count; i++)
+        foreach (var seg in _segments)
         {
-            // Slots slide out from the button centre ("up and forward").
-            var tt = (TranslateTransform)((TransformGroup)_slots[i].Root.RenderTransform).Children[1];
-            var from = -_dirs[i] * _radiusDip * 0.5;
-            tt.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(from.X, 0, duration) { EasingFunction = ease });
-            tt.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(from.Y, 0, duration) { EasingFunction = ease });
+            // Segments slide out from the button ("up and forward").
+            double from = -_radius * 0.3;
+            seg.Offset.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(from * Math.Cos(seg.Mid), 0, duration) { EasingFunction = ease });
+            seg.Offset.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(from * Math.Sin(seg.Mid), 0, duration) { EasingFunction = ease });
         }
     }
 
@@ -424,10 +469,8 @@ internal sealed class RadialWindow : Window
     {
         EndPress();
         IsOpen = false;
-        _gearIndex = -1;
         if (IsVisible) Hide();
         _canvas.Children.Clear();
-        _slots.Clear();
-        _dirs = Array.Empty<Vector>();
+        _segments.Clear();
     }
 }
