@@ -189,7 +189,7 @@ internal sealed class RadialWindow : Window
         {
             SlotVisual visual;
             if (i == ArrowsIndex) visual = CreateTool(Theme.Get<Geometry>("FK.Icon.Move"), "Arrows");
-            else if (i == _gearIndex) visual = CreateTool(Theme.GearGeometry, "Settings");
+            else if (i == _gearIndex) visual = CreateTool(Theme.Get<Geometry>("FK.Icon.Gear"), "Settings");
             else visual = CreateSlot(slots[i - 1]?.Label ?? "");
             Canvas.SetLeft(visual.Root, _half + _dirs[i].X * _radiusDip - SlotDiameterDip / 2);
             Canvas.SetTop(visual.Root, _half + _dirs[i].Y * _radiusDip - SlotDiameterDip / 2);
@@ -398,7 +398,7 @@ internal sealed class RadialWindow : Window
         slot.Label.SetResourceReference(TextBlock.ForegroundProperty, text);
         slot.Icon?.SetResourceReference(Shape.StrokeProperty, text);
 
-        double target = on ? Theme.Get<double>("FK.Slot.HighlightScale") : 1.0;
+        double target = on ? 1.08 : 1.0;
         var anim = new DoubleAnimation(target, Theme.Motion("FK.Motion.Fast")) { EasingFunction = Theme.Ease };
         var st = (ScaleTransform)((TransformGroup)slot.Root.RenderTransform).Children[0];
         st.BeginAnimation(ScaleTransform.ScaleXProperty, anim);
