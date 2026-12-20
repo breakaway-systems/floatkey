@@ -2,6 +2,10 @@
 
 A floating touch button for Windows tablets that replaces hotkeys. Built for a ROG Flow Z13 used without its keyboard, it works on any Windows 10/11 touch device.
 
+![FloatKey demo: a tap, swipes with their labels, the half-circle menu and the arrow pad](docs/floatkey-demo.gif)
+
+*Simulated demo of the gestures.*
+
 FloatKey docks on an edge of the screen (right by default). It never takes focus, so keys it sends go to the app you are using.
 
 - **Tap** fires one action (default `Win+Tab`).
