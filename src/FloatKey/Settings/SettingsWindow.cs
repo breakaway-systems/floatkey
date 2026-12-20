@@ -11,8 +11,10 @@ using static FloatKey.NativeMethods;
 namespace FloatKey.Settings;
 
 /// <summary>
-/// Touch-first settings: the tap action, the menu buttons, and behaviour. A normal, activating
-/// window (text fields need focus and the touch keyboard). Save writes config.json and applies live.
+/// Touch-first settings in three tabs: Gestures (tap and the three swipes), Menu (the menu buttons) and Behaviour.
+/// Gestures and menu buttons are rows showing what they send as key caps; tapping a row's chevron opens its editor,
+/// one row at a time. A normal, activating window (text fields need focus and the touch keyboard). Save writes
+/// config.json and applies live.
 /// </summary>
 internal sealed class SettingsWindow : Window
 {
@@ -23,22 +25,42 @@ internal sealed class SettingsWindow : Window
     private readonly Func<AppConfig, string?> _save;
     private readonly IntPtr _anchor;
 
+    // Tabs
+    private readonly RadioButton[] _tabs;
+    private readonly ScrollViewer[] _pages = new ScrollViewer[3];
+    private const int GesturesTab = 0, MenuTab = 1, BehaviourTab = 2;
+
+    // Gestures
     private readonly ActionEditor _tapEditor = new();
+    private readonly ExpandRow _tapRow;
+    private readonly List<SwipeRow> _swipeRows = new();
+    private readonly RadioButton[] _previewEdges;
+    private readonly TextBlock _dockedNote;
+    private readonly CheckBox _swipeRepeat;
+
+    // Menu
     private readonly List<SlotRow> _rows = new();
     private readonly StackPanel _slotPanel = new();
+    private readonly FrameworkElement _slotCard;
     private readonly Button _addButton;
     private readonly TextBlock _slotCount;
-    private readonly TextBlock _holdValue, _sizeValue;
-    private readonly CheckBox _showGear, _startup, _swipeRepeat, _hideKeyboard;
-    private readonly TextBlock _startupNote;
-    private readonly ErrorText _summary = new();
-    private readonly Dictionary<DockEdge, RadioButton> _placement = new();
+    private SlotRow? _dragRow;
+    private int? _dragTouch;
+
+    // Behaviour
+    private readonly RadioButton[] _placement;
     private readonly TextBlock _bottomNote;
-    private readonly List<SwipeRow> _swipeRows = new();
+    private readonly TextBlock _holdValue, _sizeValue;
+    private readonly CheckBox _showGear, _startup, _hideKeyboard;
     private int _holdDelay;
     private double _buttonSize;
     private readonly StartupRegistration.State _startupState;
     private readonly bool _keyboardHidden;
+
+    private readonly Banner _summary = new();
+    private readonly List<ExpandRow> _openable = new();
+
+    private static readonly DockEdge[] Edges = { DockEdge.Left, DockEdge.Top, DockEdge.Right, DockEdge.Bottom };
 
     public SettingsWindow(AppConfig working, string? loadError, IntPtr anchor, Func<AppConfig, string?> save)
     {
@@ -49,7 +71,7 @@ internal sealed class SettingsWindow : Window
         Title = "FloatKey settings";
         Width = 600;
         Height = 820;
-        MinWidth = 420;
+        MinWidth = 560;
         MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.Manual;
         ShowInTaskbar = true;
@@ -60,199 +82,390 @@ internal sealed class SettingsWindow : Window
         // Stop the whole window from bouncing when a touch pan hits the end of a list.
         ManipulationBoundaryFeedback += (_, e) => e.Handled = true;
 
-        var content = new StackPanel { Margin = new Thickness(24, 24, 24, 32), MaxWidth = 640 };
-        content.Children.Add(Ui.H2("Settings"));
-        var intro = Ui.Lede("Changes apply when you tap Save.");
-        intro.Margin = new Thickness(0, 4, 0, 0);
-        content.Children.Add(intro);
+        var dock = working.Position?.Dock ?? DockEdge.Right;
 
+        // ---------------------------------------------------------------- top: tabs
+        var (tabTrack, tabs) = Ui.Segmented("Settings sections", true, "Gestures", "Menu", "Behaviour");
+        _tabs = tabs;
+        var top = new StackPanel { Margin = new Thickness(24, 12, 24, 8) };
+        top.Children.Add(tabTrack);
         if (loadError != null)
         {
-            var banner = new ErrorText();
+            var banner = new Banner { Margin = new Thickness(0, 12, 0, 0) };
             banner.Show(loadError + " Saving here replaces the file with these settings.");
-            content.Children.Add(banner);
+            top.Children.Add(banner);
         }
 
-        // Tap action
-        content.Children.Add(Ui.H3("Tap action"));
-        content.Children.Add(Ui.Lede("One tap on the button sends this."));
-        _tapEditor.Load(working.Tap);
-        content.Children.Add(Ui.Card(_tapEditor));
+        // ---------------------------------------------------------------- Gestures
+        var gestures = Page();
+        gestures.Children.Add(Lede("What the button sends. The three swipes follow the button to any edge."));
+        var gestureList = new StackPanel();
 
-        // Swipe actions
-        content.Children.Add(Ui.H3("Swipe actions"));
-        content.Children.Add(Ui.Lede("A short, quick swipe on the button sends these. The direction that points off the screen can't be used where the button is docked; its setting is kept for other placements."));
+        _tapEditor.Load(working.Tap);
+        var tapCaps = Ui.Keys(working.Tap);
+        _tapRow = new ExpandRow("Tap", Ui.Glyph("FK.Icon.Tap", out _), tapCaps, new Border { Width = 52 }, _tapEditor, GesturesTab, OnRowOpened);
+        _tapEditor.Changed += () => Ui.SetKeys(tapCaps, _tapEditor.Build());
+        gestureList.Children.Add(_tapRow.Root);
+
         var swipes = working.Swipes ?? new SwipesConfig();
         foreach (var slot in new[] { SwipeSlot.UpOrLeft, SwipeSlot.Inward, SwipeSlot.DownOrRight })
-            content.Children.Add(AddSwipeRow(slot, swipes.Get(slot)).Card);
-        var repeat = new StackPanel();
-        _swipeRepeat = Ui.Switch("Hold a swipe to repeat it");
-        _swipeRepeat.IsChecked = working.SwipeRepeat;
-        repeat.Children.Add(_swipeRepeat);
-        var repeatNote = Ui.Text("Swipe and keep your finger there: a Keys action repeats like a held key, at your keyboard's repeat delay and rate, until you let go. Text and Launch app fire once.",
-                                 "FK.Font.SmallSize", "FK.Brush.Ink2");
-        repeatNote.Margin = new Thickness(0, 4, 0, 0);
-        repeat.Children.Add(repeatNote);
-        content.Children.Add(Ui.Card(repeat));
+        {
+            gestureList.Children.Add(Ui.Divider());
+            var row = new SwipeRow(slot, swipes.Get(slot), OnRowOpened);
+            _swipeRows.Add(row);
+            gestureList.Children.Add(row.Row.Root);
+        }
+        gestures.Children.Add(Ui.Card(gestureList));
 
-        // Menu buttons
-        content.Children.Add(Ui.H3("Menu buttons"));
-        content.Children.Add(Ui.Lede("Hold the button to open the menu, then tap one of these. They appear top to bottom in this order, after the Arrows button."));
-        content.Children.Add(_slotPanel);
-        _slotCount = Ui.Text("", "FK.Font.SmallSize", "FK.Brush.Ink2");
-        _slotCount.Margin = new Thickness(0, 4, 0, 8);
-        content.Children.Add(_slotCount);
-        _addButton = Ui.Button("Add menu button", "FK.Button.Secondary", (_, _) => AddSlot());
-        _addButton.HorizontalAlignment = HorizontalAlignment.Left;
-        content.Children.Add(_addButton);
+        // Show swipes for: relabels the rows for another placement; the actions stay the same.
+        var (previewTrack, previewEdges) = Ui.Segmented("Show swipes for this placement", false, "Left", "Top", "Right", "Bottom");
+        _previewEdges = previewEdges;
+        var previewRow = Ui.SettingRow("Show swipes for", "", previewTrack, out var dockedNote);
+        _dockedNote = dockedNote!;
+        for (int i = 0; i < Edges.Length; i++)
+        {
+            var edge = Edges[i];
+            _previewEdges[i].Checked += (_, _) => { foreach (var r in _swipeRows) r.Relabel(edge); };
+        }
+        var previewCard = Ui.Card(previewRow);
+        previewCard.Margin = new Thickness(0, 12, 0, 0);
+        gestures.Children.Add(previewCard);
+
+        _swipeRepeat = Ui.Toggle("Hold a swipe to repeat it");
+        _swipeRepeat.IsChecked = working.SwipeRepeat;
+        var repeatCard = Ui.Card(Ui.SettingRow("Hold a swipe to repeat it",
+            "A Keys action repeats like a held key, at your keyboard's repeat delay and rate, until you let go. Text and Launch app fire once.",
+            _swipeRepeat, out _));
+        repeatCard.Margin = new Thickness(0, 12, 0, 0);
+        gestures.Children.Add(repeatCard);
+
+        // ---------------------------------------------------------------- Menu
+        var menu = Page();
+        menu.Children.Add(Lede("Hold the button to open the menu. These follow Arrows, Numbers and Keyboard, in order."));
+        _slotCard = Ui.Card(_slotPanel);
+        menu.Children.Add(_slotCard);
+        _slotPanel.MouseMove += (_, e) => { if (_dragRow != null && _dragTouch == null && !FromTouch(e)) DragTo(e.GetPosition(_slotPanel).Y); };
+        _slotPanel.MouseLeftButtonUp += (_, e) => { if (_dragRow != null && _dragTouch == null) EndDrag(); };
+        _slotPanel.LostMouseCapture += (_, _) => { if (_dragRow != null && _dragTouch == null) EndDrag(); };
+        _slotPanel.TouchMove += (_, e) => { if (e.TouchDevice.Id == _dragTouch) { DragTo(e.GetTouchPoint(_slotPanel).Position.Y); e.Handled = true; } };
+        _slotPanel.TouchUp += (_, e) => { if (e.TouchDevice.Id == _dragTouch) { _slotPanel.ReleaseTouchCapture(e.TouchDevice); EndDrag(); e.Handled = true; } };
+        _slotPanel.LostTouchCapture += (_, e) => { if (e.TouchDevice.Id == _dragTouch) EndDrag(); };
+
+        _slotCount = Ui.Note("");
+        _slotCount.VerticalAlignment = VerticalAlignment.Center;
+        _addButton = Ui.Button("Add menu button", "FK.Button.SecondarySmall", (_, _) => AddSlot());
+        var addRow = new DockPanel { Margin = new Thickness(0, 12, 0, 0), MinHeight = 44 };
+        DockPanel.SetDock(_addButton, Dock.Right);
+        addRow.Children.Add(_addButton);
+        addRow.Children.Add(_slotCount);
+        menu.Children.Add(addRow);
         foreach (var slot in working.Slots ?? new List<SlotConfig?>())
             if (slot != null) AddRow(slot);
         RefreshSlots();
 
-        // Behaviour
-        content.Children.Add(Ui.H3("Behaviour"));
-        var behaviour = new StackPanel();
+        // ---------------------------------------------------------------- Behaviour
+        var behaviour = Page();
 
-        behaviour.Children.Add(Ui.Label("Placement"));
-        var placementRow = new WrapPanel();
-        foreach (var edge in new[] { DockEdge.Left, DockEdge.Top, DockEdge.Right, DockEdge.Bottom })
-        {
-            var r = Ui.Segment(edge.ToString(), "fk-placement");
-            r.IsChecked = working.Position?.Dock == edge;
-            r.Checked += (_, _) => OnPlacementChanged();
-            _placement[edge] = r;
-            placementRow.Children.Add(r);
-        }
-        behaviour.Children.Add(placementRow);
-        _bottomNote = Ui.Text("Bottom sits just above the taskbar, where it is easy to hit by accident. Not recommended.",
-                              "FK.Font.SmallSize", "FK.Brush.Ink2");
-        behaviour.Children.Add(_bottomNote);
-        behaviour.Children.Add(Ui.Lede("To move the button, hold it until the menu appears, then drag. It snaps to the left, top or right edge."));
-
+        behaviour.Children.Add(Ui.GroupTitle("Button", first: true));
+        var buttonCard = new StackPanel();
+        var placementBlock = new StackPanel { Margin = new Thickness(16, 12, 16, 16) };
+        placementBlock.Children.Add(Ui.Title("Placement"));
+        placementBlock.Children.Add(Ui.Note("Or hold the button until the menu appears, then drag it. It snaps to the left, top or right edge."));
+        var (placementTrack, placement) = Ui.Segmented("Placement", true, "Left", "Top", "Right", "Bottom");
+        _placement = placement;
+        placementTrack.Margin = new Thickness(0, 8, 0, 0);
+        placementBlock.Children.Add(placementTrack);
+        _bottomNote = Ui.Note("Bottom sits just above the taskbar, where it is easy to hit by accident. Not recommended.");
+        _bottomNote.Margin = new Thickness(0, 8, 0, 0);
+        placementBlock.Children.Add(_bottomNote);
+        buttonCard.Children.Add(placementBlock);
+        buttonCard.Children.Add(Ui.Divider());
         _holdDelay = working.HoldDelayMs;
         _buttonSize = working.ButtonSize;
-        behaviour.Children.Add(Stepper("Hold to open the menu", out _holdValue,
-            () => { _holdDelay = Math.Max(HoldMin, _holdDelay - HoldStep); RefreshSteppers(); },
-            () => { _holdDelay = Math.Min(HoldMax, _holdDelay + HoldStep); RefreshSteppers(); }));
-        behaviour.Children.Add(Stepper("Button size", out _sizeValue,
+        buttonCard.Children.Add(Ui.SettingRow("Button size", null, Ui.Stepper("Button size",
             () => { _buttonSize = Math.Max(SizeMin, _buttonSize - SizeStep); RefreshSteppers(); },
-            () => { _buttonSize = Math.Min(SizeMax, _buttonSize + SizeStep); RefreshSteppers(); }));
+            () => { _buttonSize = Math.Min(SizeMax, _buttonSize + SizeStep); RefreshSteppers(); }, out _sizeValue), out _));
+        behaviour.Children.Add(Ui.Card(buttonCard));
+
+        behaviour.Children.Add(Ui.GroupTitle("Menu", first: false));
+        var menuCard = new StackPanel();
+        menuCard.Children.Add(Ui.SettingRow("Hold to open the menu", null, Ui.Stepper("Hold to open the menu",
+            () => { _holdDelay = Math.Max(HoldMin, _holdDelay - HoldStep); RefreshSteppers(); },
+            () => { _holdDelay = Math.Min(HoldMax, _holdDelay + HoldStep); RefreshSteppers(); }, out _holdValue), out _));
+        menuCard.Children.Add(Ui.Divider());
+        _showGear = Ui.Toggle("Show Settings in the menu");
+        _showGear.IsChecked = working.ShowSettingsInMenu;
+        menuCard.Children.Add(Ui.SettingRow("Show Settings in the menu",
+            "Adds a Settings target at the end of the menu. The tray menu always has Settings.", _showGear, out _));
+        behaviour.Children.Add(Ui.Card(menuCard));
         RefreshSteppers();
 
-        _showGear = Ui.Switch("Show Settings in the menu");
-        _showGear.IsChecked = working.ShowSettingsInMenu;
-        _showGear.Margin = new Thickness(0, 12, 0, 0);
-        behaviour.Children.Add(_showGear);
-        behaviour.Children.Add(Ui.Lede("Adds a Settings target at the lower end of the half circle. The tray menu always has Settings."));
-
-        _startup = Ui.Switch("Start FloatKey when you sign in");
+        behaviour.Children.Add(Ui.GroupTitle("Windows", first: false));
+        var windowsCard = new StackPanel();
+        _startup = Ui.Toggle("Start FloatKey when you sign in");
         _startupState = StartupRegistration.Read(out string? registeredPath);
         _startup.IsChecked = _startupState != StartupRegistration.State.Off;
-        behaviour.Children.Add(_startup);
-        _startupNote = Ui.Text("", "FK.Font.SmallSize", "FK.Brush.Ink2");
-        if (_startupState == StartupRegistration.State.OnOtherExe)
-        {
-            _startupNote.Text = $"Windows starts a different copy at sign-in: {registeredPath}. Save with this on to start this copy instead.";
-        }
-        else
-        {
-            _startupNote.Visibility = Visibility.Collapsed;
-        }
-        behaviour.Children.Add(_startupNote);
-
+        string? startupNote = _startupState == StartupRegistration.State.OnOtherExe
+            ? $"Windows starts a different copy at sign-in: {registeredPath}. Save with this on to start this copy instead."
+            : null;
+        windowsCard.Children.Add(Ui.SettingRow("Start FloatKey when you sign in", startupNote, _startup, out _));
+        windowsCard.Children.Add(Ui.Divider());
         // The registry is the source of truth; config.json only remembers what to put back.
-        _hideKeyboard = Ui.Switch("Keep the touch keyboard hidden");
+        _hideKeyboard = Ui.Toggle("Keep the touch keyboard hidden");
         _keyboardHidden = TouchKeyboard.IsHidden();
         _hideKeyboard.IsChecked = _keyboardHidden;
-        _hideKeyboard.Margin = new Thickness(0, 12, 0, 0);
-        behaviour.Children.Add(_hideKeyboard);
-        behaviour.Children.Add(Ui.Lede("Show keyboard actions still open it. If it keeps appearing, sign out and back in."));
-        content.Children.Add(Ui.Card(behaviour));
+        windowsCard.Children.Add(Ui.SettingRow("Keep the touch keyboard hidden",
+            "Show keyboard actions still open it. If it keeps appearing, sign out and back in.", _hideKeyboard, out _));
+        behaviour.Children.Add(Ui.Card(windowsCard));
 
-        var scroller = new ScrollViewer
-        {
-            Content = content,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            PanningMode = PanningMode.VerticalOnly,
-        };
-
-        // Footer: error summary, Cancel, Save
-        var cancel = Ui.Button("Cancel", "FK.Button.Secondary", (_, _) => Close());
-        cancel.MinHeight = 56;
+        // ---------------------------------------------------------------- footer
+        var cancel = Ui.Button("Cancel", "FK.Button.SecondaryLarge", (_, _) => Close());
         cancel.IsCancel = true;
         var saveButton = Ui.Button("Save", "FK.Button.Primary", (_, _) => TrySave());
         saveButton.Margin = new Thickness(12, 0, 0, 0);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        buttons.Children.Add(cancel);
-        buttons.Children.Add(saveButton);
+        var hint = Ui.Note("Changes apply when you tap Save.");
+        hint.VerticalAlignment = VerticalAlignment.Center;
+        hint.Margin = new Thickness(0, 0, 12, 0);
+        var footerRow = new DockPanel();
+        DockPanel.SetDock(saveButton, Dock.Right);
+        DockPanel.SetDock(cancel, Dock.Right);
+        footerRow.Children.Add(saveButton);
+        footerRow.Children.Add(cancel);
+        footerRow.Children.Add(hint);
         var footerStack = new StackPanel();
-        _summary.Margin = new Thickness(0, 0, 0, 12);
         footerStack.Children.Add(_summary);
-        footerStack.Children.Add(buttons);
-        var footer = new Border { Padding = new Thickness(24, 16, 24, 16), BorderThickness = new Thickness(0, 1, 0, 0), Child = footerStack };
+        footerStack.Children.Add(footerRow);
+        var footer = new Border { Padding = new Thickness(24, 12, 24, 12), BorderThickness = new Thickness(0, 1, 0, 0), Child = footerStack };
         footer.SetResourceReference(Border.BorderBrushProperty, "FK.Brush.Border");
         footer.SetResourceReference(Border.BackgroundProperty, "FK.Brush.Surface");
 
+        var pages = new Grid();
+        var pageContents = new[] { gestures, menu, behaviour };
+        for (int i = 0; i < 3; i++)
+        {
+            _pages[i] = new ScrollViewer
+            {
+                Content = pageContents[i],
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                PanningMode = PanningMode.VerticalOnly,
+                Visibility = i == 0 ? Visibility.Visible : Visibility.Collapsed,
+            };
+            pages.Children.Add(_pages[i]);
+            int tab = i;
+            _tabs[i].Checked += (_, _) => ShowTab(tab);
+        }
+        _tabs[0].IsChecked = true;
+
         var root = new DockPanel();
+        DockPanel.SetDock(top, Dock.Top);
         DockPanel.SetDock(footer, Dock.Bottom);
+        root.Children.Add(top);
         root.Children.Add(footer);
-        root.Children.Add(scroller);
+        root.Children.Add(pages);
         Content = root;
 
-        OnPlacementChanged();
+        for (int i = 0; i < Edges.Length; i++)
+        {
+            var edge = Edges[i];
+            _placement[i].Checked += (_, _) => OnPlacementChanged(edge);
+        }
+        _placement[Array.IndexOf(Edges, dock)].IsChecked = true;
+        OnPlacementChanged(dock);
     }
 
-    // ------------------------------------------------------------------ placement and swipes
+    private static StackPanel Page() => new() { Margin = new Thickness(24, 4, 24, 16) };
+
+    private static TextBlock Lede(string text)
+    {
+        var t = Ui.Note(text);
+        t.Margin = new Thickness(0, 0, 0, 12);
+        return t;
+    }
+
+    private static bool FromTouch(MouseEventArgs e) =>
+        e.StylusDevice != null && e.StylusDevice.TabletDevice?.Type == TabletDeviceType.Touch;
+
+    private void ShowTab(int tab)
+    {
+        for (int i = 0; i < _pages.Length; i++)
+            _pages[i].Visibility = i == tab ? Visibility.Visible : Visibility.Collapsed;
+        if (_tabs[tab].IsChecked != true) _tabs[tab].IsChecked = true;
+    }
+
+    // ------------------------------------------------------------------ expandable rows
+
+    /// <summary>Only one row is open at a time: opening one closes the others.</summary>
+    private void OnRowOpened(ExpandRow opened)
+    {
+        foreach (var r in _openable.ToList())
+            if (r != opened && r.IsOpen) r.SetOpen(false);
+        if (!_openable.Contains(opened)) _openable.Add(opened);
+    }
+
+    /// <summary>
+    /// A card row (heading, key caps or "Off", a switch or spacer, and a chevron) with an editor under it that the
+    /// chevron opens. At least 60 high.
+    /// </summary>
+    private sealed class ExpandRow
+    {
+        public readonly StackPanel Root = new();
+        public readonly Grid Header = new() { MinHeight = 60, Background = System.Windows.Media.Brushes.Transparent };
+        public readonly TextBlock Heading;
+        public readonly TextBlock Note;
+        public readonly StackPanel Trailing = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        private readonly FrameworkElement _body;
+        private readonly Button _chevron;
+        private readonly Action<ExpandRow> _opened;
+        private string _name;
+        public readonly int Tab;
+        public bool IsOpen { get; private set; }
+        public event Action? OpenChanged;
+
+        public ExpandRow(string name, FrameworkElement? glyph, FrameworkElement trailing, FrameworkElement? toggle,
+                         FrameworkElement body, int tab, Action<ExpandRow> opened)
+        {
+            _name = name;
+            _opened = opened;
+            Tab = tab;
+            Header.Margin = new Thickness(16, 0, 8, 0);
+            Header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });                       // glyph
+            Header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // text
+            Header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });                       // caps
+            Header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });                       // toggle
+            Header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });                       // chevron
+            if (glyph != null)
+            {
+                glyph.Margin = new Thickness(0, 0, 12, 0);
+                glyph.VerticalAlignment = VerticalAlignment.Center;
+                Header.Children.Add(glyph);
+            }
+            Heading = Ui.Title(name);
+            Note = Ui.Note("", "FK.Brush.Ink3");
+            Note.Margin = new Thickness(0, -2, 0, 0);
+            Note.Visibility = Visibility.Collapsed;
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(Heading);
+            text.Children.Add(Note);
+            Grid.SetColumn(text, 1);
+            Header.Children.Add(text);
+            Trailing.Margin = new Thickness(12, 0, 0, 0);
+            Trailing.Children.Add(trailing);
+            Grid.SetColumn(Trailing, 2);
+            Header.Children.Add(Trailing);
+            if (toggle != null)
+            {
+                toggle.Margin = new Thickness(12, 0, 0, 0);
+                toggle.VerticalAlignment = VerticalAlignment.Center;
+                Grid.SetColumn(toggle, 3);
+                Header.Children.Add(toggle);
+            }
+            _chevron = Ui.Chevron(name, (_, _) => SetOpen(!IsOpen));
+            _chevron.Margin = new Thickness(12, 0, 0, 0);
+            Grid.SetColumn(_chevron, 4);
+            Header.Children.Add(_chevron);
+
+            _body = body;
+            body.Margin = new Thickness(16, 4, 16, 16);
+            body.Visibility = Visibility.Collapsed;
+            Root.Children.Add(Header);
+            Root.Children.Add(body);
+        }
+
+        public void Rename(string name)
+        {
+            _name = name;
+            Heading.Text = name;
+            Ui.SetChevron(_chevron, IsOpen, name);
+        }
+
+        public void SetOpen(bool open)
+        {
+            IsOpen = open;
+            _body.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            Ui.SetChevron(_chevron, open, _name);
+            OpenChanged?.Invoke();
+            if (open)
+            {
+                _opened(this);
+                _body.Dispatcher.BeginInvoke(new Action(() => Root.BringIntoView()), System.Windows.Threading.DispatcherPriority.Loaded);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ swipes
+
+    private sealed class SwipeRow
+    {
+        public readonly SwipeSlot Slot;
+        public readonly ExpandRow Row;
+        public readonly CheckBox Enabled;
+        public readonly ActionEditor Editor = new();
+        private readonly System.Windows.Shapes.Path _glyph;
+        private readonly StackPanel _caps;
+        private readonly TextBlock _off;
+
+        public SwipeRow(SwipeSlot slot, ActionConfig? action, Action<ExpandRow> opened)
+        {
+            Slot = slot;
+            Editor.Load(action);
+            var glyph = Ui.Glyph("FK.Icon.ArrowUp", out _glyph);
+            _caps = Ui.Keys(action);
+            _off = Ui.Note("Off", "FK.Brush.Ink3");
+            _off.VerticalAlignment = VerticalAlignment.Center;
+            var trailing = new Grid();
+            trailing.Children.Add(_caps);
+            trailing.Children.Add(_off);
+            Enabled = Ui.Toggle("Swipe");
+            Enabled.IsChecked = action != null;
+            Row = new ExpandRow("Swipe", glyph, trailing, Enabled, Editor, GesturesTab, opened);
+            Enabled.Checked += (_, _) => { Refresh(); Row.SetOpen(true); };
+            Enabled.Unchecked += (_, _) => Refresh();
+            Editor.Changed += Refresh;
+            Refresh();
+        }
+
+        private void Refresh()
+        {
+            bool on = Enabled.IsChecked == true;
+            Ui.SetKeys(_caps, on ? Editor.Build() : null);
+            _caps.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            _off.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+            Editor.IsEnabled = on;
+            _glyph.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, on ? "FK.Brush.Ink" : "FK.Brush.Ink3");
+        }
+
+        /// <summary>Names the row for the swipe it is when the button is on <paramref name="edge"/>.</summary>
+        public void Relabel(DockEdge edge)
+        {
+            var dir = SwipesConfig.DirectionFor(Slot, edge);
+            string name = "Swipe " + dir.ToString().ToLowerInvariant();
+            Row.Rename(name);
+            System.Windows.Automation.AutomationProperties.SetName(Enabled, name);
+            _glyph.SetResourceReference(System.Windows.Shapes.Path.DataProperty, "FK.Icon.Arrow" + dir);
+            Row.Note.Text = Slot == SwipeSlot.Inward ? "Into the screen" : "";
+            Row.Note.Visibility = Slot == SwipeSlot.Inward ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    // ------------------------------------------------------------------ placement
 
     private DockEdge SelectedEdge
     {
         get
         {
-            foreach (var p in _placement)
-                if (p.Value.IsChecked == true) return p.Key;
+            for (int i = 0; i < Edges.Length; i++)
+                if (_placement[i].IsChecked == true) return Edges[i];
             return _working.Position?.Dock ?? DockEdge.Right;
         }
     }
 
-    private void OnPlacementChanged()
+    private void OnPlacementChanged(DockEdge edge)
     {
-        // Constructor order: the placement chips exist before the bottom note and swipe rows are wired up.
-        if (_bottomNote == null) return;
-        var edge = SelectedEdge;
         _bottomNote.Visibility = edge == DockEdge.Bottom ? Visibility.Visible : Visibility.Collapsed;
+        _dockedNote.Text = $"The button is docked {edge.ToString().ToLowerInvariant()}.";
+        _previewEdges[Array.IndexOf(Edges, edge)].IsChecked = true;
         foreach (var row in _swipeRows) row.Relabel(edge);
-    }
-
-    private sealed class SwipeRow
-    {
-        public required SwipeSlot Slot;
-        public required Border Card;
-        public required CheckBox Enabled;
-        public required TextBlock Title;
-        public required ActionEditor Editor;
-
-        public void Relabel(DockEdge edge) =>
-            Title.Text = "Swipe " + SwipesConfig.DirectionFor(Slot, edge).ToString().ToLowerInvariant();
-    }
-
-    private SwipeRow AddSwipeRow(SwipeSlot slot, ActionConfig? action)
-    {
-        var title = Ui.Text("", weight: FontWeights.SemiBold);
-        var enabled = new CheckBox { Content = title, IsChecked = action != null };
-        enabled.SetResourceReference(StyleProperty, "FK.Switch");
-        var editor = new ActionEditor();
-        editor.Load(action);
-        editor.Visibility = action != null ? Visibility.Visible : Visibility.Collapsed;
-        enabled.Checked += (_, _) => editor.Visibility = Visibility.Visible;
-        enabled.Unchecked += (_, _) => editor.Visibility = Visibility.Collapsed;
-
-        var body = new StackPanel();
-        body.Children.Add(enabled);
-        body.Children.Add(editor);
-        var row = new SwipeRow { Slot = slot, Card = Ui.Card(body), Enabled = enabled, Title = title, Editor = editor };
-        _swipeRows.Add(row);
-        return row;
     }
 
     // ------------------------------------------------------------------ window placement
@@ -287,40 +500,6 @@ internal sealed class SettingsWindow : Window
 
     // ------------------------------------------------------------------ behaviour steppers
 
-    private FrameworkElement Stepper(string label, out TextBlock value, Action minus, Action plus)
-    {
-        var grid = new Grid { Margin = new Thickness(0, 8, 0, 0) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(88) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var text = Ui.Text(label);
-        text.VerticalAlignment = VerticalAlignment.Center;
-        var down = Ui.Button("−", "FK.Button.Secondary", (_, _) => minus());
-        down.Padding = new Thickness(0);
-        down.Width = 56;
-        down.MinHeight = 56;
-        System.Windows.Automation.AutomationProperties.SetName(down, "Decrease " + label);
-        value = Ui.Text("", weight: FontWeights.SemiBold);
-        value.TextAlignment = TextAlignment.Center;
-        value.VerticalAlignment = VerticalAlignment.Center;
-        var up = Ui.Button("+", "FK.Button.Secondary", (_, _) => plus());
-        up.Padding = new Thickness(0);
-        up.Width = 56;
-        up.MinHeight = 56;
-        System.Windows.Automation.AutomationProperties.SetName(up, "Increase " + label);
-
-        Grid.SetColumn(down, 1);
-        Grid.SetColumn(value, 2);
-        Grid.SetColumn(up, 3);
-        grid.Children.Add(text);
-        grid.Children.Add(down);
-        grid.Children.Add(value);
-        grid.Children.Add(up);
-        return grid;
-    }
-
     private void RefreshSteppers()
     {
         _holdValue.Text = $"{_holdDelay} ms";
@@ -331,12 +510,14 @@ internal sealed class SettingsWindow : Window
 
     private sealed class SlotRow
     {
-        public required Border Card;
+        public required ExpandRow Row;
+        public required Border Container;
         public required TextBox Label;
         public required ErrorText LabelError;
         public required ActionEditor Editor;
         public required Button Up, Down;
-        public required TextBlock Title;
+        public required TextBlock Position;
+        public required FrameworkElement Tools, Caps;
         public SlotConfig? Original;
     }
 
@@ -345,47 +526,96 @@ internal sealed class SettingsWindow : Window
         if (_rows.Count >= AppConfig.MaxSlots) return;
         var row = AddRow(new SlotConfig { Label = "Button " + (_rows.Count + 1), Action = new ActionConfig { Type = "keys", Keys = "" } });
         RefreshSlots();
-        row.Card.BringIntoView();
+        row.Row.SetOpen(true);
     }
 
     private SlotRow AddRow(SlotConfig slot)
     {
-        var title = Ui.Text("", "FK.Font.SmallSize", "FK.Brush.Ink2", FontWeights.SemiBold);
-        title.VerticalAlignment = VerticalAlignment.Center;
         SlotRow? row = null;
-        var up = Ui.IconButton("FK.Icon.ChevronUp", "Move up", (_, _) => Move(row!, -1));
-        var down = Ui.IconButton("FK.Icon.ChevronDown", "Move down", (_, _) => Move(row!, +1));
-        var remove = Ui.IconButton("FK.Icon.Close", "Remove", (_, _) => Remove(row!));
 
-        var header = new DockPanel();
+        // Drag handle (32 x 44): reorders by dragging; Move up and Move down do the same from the open row.
+        var gripIcon = Theme.Icon("FK.Icon.Grip", "FK.Brush.Ink3", 24, 2.5);
+        gripIcon.HorizontalAlignment = HorizontalAlignment.Center;
+        gripIcon.VerticalAlignment = VerticalAlignment.Center;
+        var grip = new Border { Width = 32, Height = 44, Background = System.Windows.Media.Brushes.Transparent, Child = gripIcon, Cursor = Cursors.SizeNS };
+        grip.SetResourceReference(Border.CornerRadiusProperty, "FK.Radius.Xs");
+        grip.PreviewTouchDown += (_, e) =>
+        {
+            // Before the list's touch panning starts, so the finger drags the row rather than scrolling.
+            if (_dragRow != null || !_slotPanel.CaptureTouch(e.TouchDevice)) return;
+            _pages[MenuTab].PanningMode = PanningMode.None;
+            _dragTouch = e.TouchDevice.Id;
+            BeginDrag(row!);
+            e.Handled = true;
+        };
+        grip.MouseLeftButtonDown += (_, e) =>
+        {
+            if (FromTouch(e) || _dragRow != null || !_slotPanel.CaptureMouse()) return;
+            BeginDrag(row!);
+            e.Handled = true;
+        };
+
+        var position = Ui.Text("", "FK.Font.LabelSize", weight: FontWeights.SemiBold);
+        position.HorizontalAlignment = HorizontalAlignment.Center;
+        position.VerticalAlignment = VerticalAlignment.Center;
+        System.Windows.Documents.Typography.SetNumeralAlignment(position, FontNumeralAlignment.Tabular);
+        var circle = new Border { Width = 28, Height = 28, BorderThickness = new Thickness(1), Child = position, Margin = new Thickness(8, 0, 0, 0) };
+        Pill.SetIsPill(circle, true);
+        circle.SetResourceReference(Border.BackgroundProperty, "FK.Brush.SurfaceAlt");
+        circle.SetResourceReference(Border.BorderBrushProperty, "FK.Brush.BorderInput");
+        var lead = new StackPanel { Orientation = Orientation.Horizontal };
+        lead.Children.Add(grip);
+        lead.Children.Add(circle);
+
+        var up = Ui.IconButton("FK.Icon.ArrowUp", "Move up", (_, _) => Move(row!, -1));
+        var down = Ui.IconButton("FK.Icon.ArrowDown", "Move down", (_, _) => Move(row!, +1));
+        var remove = Ui.IconButton("FK.Icon.Trash", "Remove", (_, _) => Remove(row!));
         var tools = new StackPanel { Orientation = Orientation.Horizontal };
         tools.Children.Add(up);
         tools.Children.Add(down);
         tools.Children.Add(remove);
-        DockPanel.SetDock(tools, Dock.Right);
-        header.Children.Add(tools);
-        header.Children.Add(title);
+        var caps = Ui.Keys(slot.Action);
+        var trailing = new Grid();
+        trailing.Children.Add(caps);
+        trailing.Children.Add(tools);
 
         var label = Ui.TextBox(slot.Label);
         label.MaxLength = 24;
         var labelError = new ErrorText();
         var editor = new ActionEditor();
         editor.Load(slot.Action);
-
         var body = new StackPanel();
-        body.Children.Add(header);
-        body.Children.Add(Ui.Label("Label"));
+        body.Children.Add(Ui.Label("Label", top: 0));
         body.Children.Add(label);
         body.Children.Add(labelError);
+        editor.Margin = new Thickness(0, 12, 0, 0);
         body.Children.Add(editor);
+
+        var expand = new ExpandRow(slot.Label ?? "", lead, trailing, null, body, MenuTab, OnRowOpened);
+        expand.Header.Margin = new Thickness(4, 0, 8, 0);
+        expand.Header.MinHeight = 56;
+        expand.Heading.Margin = new Thickness(4, 0, 0, 0);
+        // Caps when closed; Move up, Move down and Remove when open.
+        var container = new Border { Child = expand.Root };
+        container.SetResourceReference(Border.CornerRadiusProperty, "FK.Radius.Md");
 
         row = new SlotRow
         {
-            Card = Ui.Card(body), Label = label, LabelError = labelError, Editor = editor,
-            Up = up, Down = down, Title = title, Original = slot,
+            Row = expand, Container = container, Label = label, LabelError = labelError, Editor = editor,
+            Up = up, Down = down, Position = position, Tools = tools, Caps = caps, Original = slot,
         };
+        label.TextChanged += (_, _) => expand.Rename(label.Text.Trim());
+        editor.Changed += () => Ui.SetKeys(caps, editor.Build());
+        expand.OpenChanged += () => UpdateTrailing(row);
         _rows.Add(row);
+        UpdateTrailing(row);
         return row;
+    }
+
+    private static void UpdateTrailing(SlotRow r)
+    {
+        r.Caps.Visibility = r.Row.IsOpen ? Visibility.Collapsed : Visibility.Visible;
+        r.Tools.Visibility = r.Row.IsOpen ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void Move(SlotRow row, int delta)
@@ -399,6 +629,7 @@ internal sealed class SettingsWindow : Window
     private void Remove(SlotRow row)
     {
         _rows.Remove(row);
+        _openable.Remove(row.Row);
         RefreshSlots();
     }
 
@@ -408,17 +639,59 @@ internal sealed class SettingsWindow : Window
         for (int i = 0; i < _rows.Count; i++)
         {
             var r = _rows[i];
-            r.Title.Text = i == 0 ? "1 · top" : i == _rows.Count - 1 ? $"{i + 1} · bottom" : (i + 1).ToString();
+            if (i > 0) _slotPanel.Children.Add(Ui.Divider());
+            r.Position.Text = (i + 1).ToString();
             r.Up.IsEnabled = i > 0;
             r.Down.IsEnabled = i < _rows.Count - 1;
-            _slotPanel.Children.Add(r.Card);
+            System.Windows.Automation.AutomationProperties.SetName(r.Container, $"Menu button {i + 1}");
+            _slotPanel.Children.Add(r.Container);
+            UpdateTrailing(r);
         }
+        _slotCard.Visibility = _rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
 
         bool full = _rows.Count >= AppConfig.MaxSlots;
         _addButton.IsEnabled = !full;
-        _slotCount.Text = full
-            ? $"{_rows.Count} of {AppConfig.MaxSlots} menu buttons. The half circle is full; remove one to add another."
-            : $"{_rows.Count} of {AppConfig.MaxSlots} menu buttons.";
+        _slotCount.Text = _rows.Count == 0
+            ? $"No menu buttons yet. You can add up to {AppConfig.MaxSlots}."
+            : full
+                ? $"{_rows.Count} of {AppConfig.MaxSlots} menu buttons. The menu is full; remove one to add another."
+                : $"{_rows.Count} of {AppConfig.MaxSlots} menu buttons";
+    }
+
+    // Drag to reorder: the list captures the pointer, so rows can be re-ordered under it.
+
+    private void BeginDrag(SlotRow row)
+    {
+        _dragRow = row;
+        row.Container.SetResourceReference(Border.BackgroundProperty, "FK.Brush.HoverTint");
+    }
+
+    private void DragTo(double y)
+    {
+        if (_dragRow == null) return;
+        int from = _rows.IndexOf(_dragRow);
+        int to = 0;
+        foreach (var r in _rows)
+        {
+            if (r == _dragRow) continue;
+            var top = r.Container.TranslatePoint(new Point(0, 0), _slotPanel).Y;
+            if (y > top + r.Container.ActualHeight / 2) to++;
+        }
+        if (from < 0 || to == from) return;
+        _rows.RemoveAt(from);
+        _rows.Insert(to, _dragRow);
+        RefreshSlots();
+    }
+
+    private void EndDrag()
+    {
+        var row = _dragRow;
+        _dragRow = null;
+        _dragTouch = null;
+        row?.Container.ClearValue(Border.BackgroundProperty);
+        if (_slotPanel.IsMouseCaptured) _slotPanel.ReleaseMouseCapture();
+        _slotPanel.ReleaseAllTouchCaptures();
+        _pages[MenuTab].PanningMode = PanningMode.VerticalOnly;
     }
 
     // ------------------------------------------------------------------ save
@@ -426,19 +699,30 @@ internal sealed class SettingsWindow : Window
     private void TrySave()
     {
         int problems = 0;
-        if (!_tapEditor.Validate()) problems++;
+        (int tab, ExpandRow row)? first = null;
+        void Fail(int tab, ExpandRow row)
+        {
+            problems++;
+            first ??= (tab, row);
+        }
+
+        if (!_tapEditor.Validate()) Fail(GesturesTab, _tapRow);
         foreach (var s in _swipeRows)
-            if (s.Enabled.IsChecked == true && !s.Editor.Validate()) problems++;
+            if (s.Enabled.IsChecked == true && !s.Editor.Validate()) Fail(GesturesTab, s.Row);
         foreach (var r in _rows)
         {
             bool labelOk = r.Label.Text.Trim().Length > 0;
             r.Label.Tag = labelOk ? null : "error";
             r.LabelError.Show(labelOk ? null : "Enter a label, like Copy.");
-            if (!labelOk) problems++;
-            if (!r.Editor.Validate()) problems++;
+            if (!labelOk) Fail(MenuTab, r.Row);
+            if (!r.Editor.Validate()) Fail(MenuTab, r.Row);
         }
-        if (problems > 0)
+        if (first is { } f)
         {
+            // Take the person to the first field that needs fixing.
+            ShowTab(f.tab);
+            f.row.SetOpen(true);
+            foreach (var r in _rows) UpdateTrailing(r);
             _summary.Show(problems == 1 ? "Fix the field marked above, then tap Save." : $"Fix the {problems} fields marked above, then tap Save.");
             return;
         }

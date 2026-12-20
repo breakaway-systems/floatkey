@@ -7,16 +7,14 @@ using System.Windows.Controls.Primitives;
 namespace FloatKey.Settings;
 
 /// <summary>
-/// Edits one action entirely by touch: a Keys / Text / Launch app / Show keyboard picker, and for keys a combo
-/// builder made of Ctrl / Shift / Alt / Win chips plus a key picker (no "press the shortcut" recorder,
+/// Edits one action entirely by touch: a Keys / Text / Launch app / Show keyboard segmented control, and for keys
+/// a combo builder made of Ctrl / Shift / Alt / Win chips beside a key picker (no "press the shortcut" recorder,
 /// since the tablet has no keyboard attached).
 /// </summary>
 internal sealed class ActionEditor : StackPanel
 {
-    private static int _groupCounter;
-
     private readonly RadioButton _typeKeys, _typeText, _typeLaunch, _typeKeyboard;
-    private readonly StackPanel _keysPanel, _textPanel, _launchPanel, _keyboardPanel;
+    private readonly FrameworkElement _keysPanel, _textPanel, _launchPanel, _keyboardPanel;
     private readonly ToggleButton _ctrl, _shift, _alt, _win;
     private readonly ComboBox _key;
     private readonly TextBlock _preview, _customNote;
@@ -28,89 +26,106 @@ internal sealed class ActionEditor : StackPanel
     private bool _loading;
     private ActionConfig? _original;
 
+    /// <summary>Anything in the editor changed (to refresh key caps elsewhere).</summary>
+    public event Action? Changed;
+
     public ActionEditor()
     {
-        string group = "fk-action-type-" + (++_groupCounter);
-        _typeKeys = Ui.Segment("Keys", group);
-        _typeText = Ui.Segment("Text", group);
-        _typeLaunch = Ui.Segment("Launch app", group);
-        _typeKeyboard = Ui.Segment("Show keyboard", group);
-        var types = new WrapPanel();
-        types.Children.Add(_typeKeys);
-        types.Children.Add(_typeText);
-        types.Children.Add(_typeLaunch);
-        types.Children.Add(_typeKeyboard);
-        foreach (var r in new[] { _typeKeys, _typeText, _typeLaunch, _typeKeyboard }) r.Checked += (_, _) => UpdateVisibility();
-        Children.Add(Ui.Label("Action"));
+        var (types, segs) = Ui.Segmented("Action type", true, "Keys", "Text", "Launch app", "Show keyboard");
+        (_typeKeys, _typeText, _typeLaunch, _typeKeyboard) = (segs[0], segs[1], segs[2], segs[3]);
+        foreach (var r in segs) r.Checked += (_, _) => { UpdateVisibility(); RaiseChanged(); };
         Children.Add(types);
 
-        // Keys: modifier chips + key picker
+        // Keys: modifier chips beside the key picker, bottoms aligned.
         _ctrl = Ui.Chip("Ctrl");
         _shift = Ui.Chip("Shift");
         _alt = Ui.Chip("Alt");
         _win = Ui.Chip("Win");
-        var chips = new WrapPanel();
+        var chips = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var c in new[] { _ctrl, _shift, _alt, _win })
         {
             chips.Children.Add(c);
             c.Checked += (_, _) => OnComboEdited();
             c.Unchecked += (_, _) => OnComboEdited();
         }
-        _key = new ComboBox { ItemsSource = KeyCatalog.All, SelectedItem = KeyCatalog.None };
-        _key.SetResourceReference(StyleProperty, "FK.ComboBox");
-        _key.SelectionChanged += (_, _) => OnComboEdited();
-        _preview = Ui.Text("", "FK.Font.SmallSize", "FK.Brush.Ink2");
-        _preview.Margin = new Thickness(0, 10, 0, 0);
-        _customNote = Ui.Text("", "FK.Font.SmallSize", "FK.Brush.Ink2");
-        _customNote.Margin = new Thickness(0, 6, 0, 0);
-        _customNote.Visibility = Visibility.Collapsed;
+        _win.Margin = new Thickness(0);
+        var modifiers = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 16, 0) };
+        modifiers.Children.Add(Ui.Label("Modifiers", top: 0));
+        modifiers.Children.Add(chips);
 
-        _keysPanel = new StackPanel();
-        _keysPanel.Children.Add(Ui.Label("Modifiers"));
-        _keysPanel.Children.Add(chips);
-        _keysPanel.Children.Add(Ui.Label("Key"));
-        _keysPanel.Children.Add(_key);
-        _keysPanel.Children.Add(_preview);
-        _keysPanel.Children.Add(_customNote);
+        _key = new ComboBox { ItemsSource = KeyCatalog.All, SelectedItem = KeyCatalog.None, MinWidth = 120 };
+        _key.SetResourceReference(StyleProperty, "FK.ComboBox");
+        System.Windows.Automation.AutomationProperties.SetName(_key, "Key");
+        _key.SelectionChanged += (_, _) => OnComboEdited();
+        var keyField = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom };
+        keyField.Children.Add(Ui.Label("Key", top: 0));
+        keyField.Children.Add(_key);
+
+        var keysRow = new Grid();
+        keysRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        keysRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        keysRow.Children.Add(modifiers);
+        Grid.SetColumn(keyField, 1);
+        keysRow.Children.Add(keyField);
+
+        _preview = Ui.Text("", "FK.Font.SmallSize", "FK.Brush.Ink2");
+        _preview.Margin = new Thickness(0, 8, 0, 0);
+        _customNote = Ui.Text("", "FK.Font.SmallSize", "FK.Brush.Ink2");
+        _customNote.Margin = new Thickness(0, 4, 0, 0);
+        _customNote.Visibility = Visibility.Collapsed;
+        var keysPanel = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+        keysPanel.Children.Add(keysRow);
+        keysPanel.Children.Add(_preview);
+        keysPanel.Children.Add(_customNote);
+        _keysPanel = keysPanel;
         Children.Add(_keysPanel);
 
         // Text
         _text = Ui.TextBox();
         _text.AcceptsReturn = true;
         _text.TextWrapping = TextWrapping.Wrap;
-        _text.MinHeight = 88;
+        _text.MinHeight = 112;
         _text.VerticalContentAlignment = VerticalAlignment.Top;
-        _textPanel = new StackPanel();
-        _textPanel.Children.Add(Ui.Label("Text to type"));
-        _textPanel.Children.Add(_text);
+        _text.TextChanged += (_, _) => RaiseChanged();
+        var textPanel = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+        textPanel.Children.Add(Ui.Label("Text to type", top: 0));
+        textPanel.Children.Add(_text);
+        _textPanel = textPanel;
         Children.Add(_textPanel);
 
         // Launch
         _path = Ui.TextBox();
+        _path.TextChanged += (_, _) => RaiseChanged();
         var browse = Ui.Button("Browse", "FK.Button.Secondary", (_, _) => Browse());
         browse.Margin = new Thickness(8, 0, 0, 0);
+        browse.VerticalAlignment = VerticalAlignment.Bottom;
         var pathRow = new DockPanel();
         DockPanel.SetDock(browse, Dock.Right);
         pathRow.Children.Add(browse);
         pathRow.Children.Add(_path);
         _args = Ui.TextBox();
-        _launchPanel = new StackPanel();
-        _launchPanel.Children.Add(Ui.Label("Program, file or web address"));
-        _launchPanel.Children.Add(pathRow);
-        _launchPanel.Children.Add(Ui.Label("Arguments (optional)"));
-        _launchPanel.Children.Add(_args);
+        var launchPanel = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+        launchPanel.Children.Add(Ui.Label("Program, file or web address", top: 0));
+        launchPanel.Children.Add(pathRow);
+        launchPanel.Children.Add(Ui.Label("Arguments", optional: true));
+        launchPanel.Children.Add(_args);
+        _launchPanel = launchPanel;
         Children.Add(_launchPanel);
 
         // Show keyboard: nothing to set
         var keyboardNote = Ui.Text("Shows the Windows touch keyboard, or hides it if it is showing. Works even when the touch keyboard is kept hidden.",
                                    "FK.Font.SmallSize", "FK.Brush.Ink2");
-        keyboardNote.Margin = new Thickness(0, 10, 0, 0);
-        _keyboardPanel = new StackPanel();
-        _keyboardPanel.Children.Add(keyboardNote);
+        keyboardNote.Margin = new Thickness(0, 12, 0, 0);
+        _keyboardPanel = keyboardNote;
         Children.Add(_keyboardPanel);
 
         Children.Add(_error);
         Load(null);
+    }
+
+    private void RaiseChanged()
+    {
+        if (!_loading) Changed?.Invoke();
     }
 
     public void Load(ActionConfig? action)
@@ -147,6 +162,7 @@ internal sealed class ActionEditor : StackPanel
         if (_loading) return;
         _customCombo = null; // any edit in the builder replaces a hand-edited combo
         UpdatePreview();
+        RaiseChanged();
     }
 
     private string CurrentCombo() => _customCombo ?? KeyCatalog.Compose(
